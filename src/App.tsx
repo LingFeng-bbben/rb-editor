@@ -7,6 +7,7 @@ import { NOTES, CHAINS, type MNote } from "./mock";
 import { NOW } from "./geometry";
 import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
+import type { BandAnalysis } from "./spectrum";
 import type { RbChart } from "./rb/rbff";
 import { chartToNotes, chartLinks } from "./rb/toEditor";
 
@@ -44,6 +45,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [waveform, setWaveform] = useState<Waveform | null>(null);
+  const [spectrum, setSpectrum] = useState<BandAnalysis | null>(null);
   const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>(MOCK_BPM);
   const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
 
@@ -203,6 +205,7 @@ export default function App() {
     try {
       stopPlayback();
       setWaveform(null);
+      setSpectrum(null);
       setDuration(0);
       const p = await loadRbPackage(file);
       if (!p.charts.Basic && !p.charts.Medium && !p.charts.Hard) {
@@ -219,6 +222,17 @@ export default function App() {
         bufferRef.current = buf;
         setDuration(Math.max(0, buf.duration * 1000 - CLIENT_LEAD_MS));
         setWaveform(buildWaveform(buf));
+
+        // 三频段取色放到 Worker 里算，别卡住界面
+        const samples = new Float32Array(buf.getChannelData(0));
+        const worker = new Worker(new URL("./workers/spectrum.worker.ts", import.meta.url), {
+          type: "module",
+        });
+        worker.onmessage = (ev: MessageEvent<BandAnalysis>) => {
+          setSpectrum(ev.data);
+          worker.terminate();
+        };
+        worker.postMessage({ samples, sampleRate: buf.sampleRate }, [samples.buffer]);
 
       }
     } catch (err) {
@@ -310,6 +324,7 @@ export default function App() {
           bpmEvents={bpmEvents}
           links={links}
           waveform={waveform}
+          spectrum={spectrum}
           duration={duration}
           lead={CLIENT_LEAD_MS}
           endTime={chart ? Math.max(chart.endTime, duration) : NOW + 20000}

@@ -21,6 +21,7 @@ import {
 import type { MNote } from "../mock";
 import type { Tool } from "./Toolbar";
 import type { Waveform } from "../waveform";
+import type { BandAnalysis } from "../spectrum";
 import SideTrack from "./SideTrack";
 
 export interface PlayfieldHandle {
@@ -75,6 +76,7 @@ const Playfield = forwardRef<
     bpmEvents: { time: number; bpm: number }[];
     links: { from: string; to: string }[];
     waveform: Waveform | null;
+    spectrum: BandAnalysis | null;
     duration: number;
     lead: number;
     endTime: number;
@@ -96,6 +98,7 @@ const Playfield = forwardRef<
     bpmEvents,
     links,
     waveform,
+    spectrum,
     duration,
     lead,
     endTime,
@@ -157,7 +160,9 @@ const Playfield = forwardRef<
     const durMs = wf.duration * 1000; // buildWaveform 的 duration 是秒
     const base = H - JUDGE_GAP;
     const step = 2;
-    ctx.fillStyle = "rgba(150, 200, 240, 0.85)";
+    const analysis = spectrum;
+    const hop = analysis?.hopSeconds ?? 0;
+    let lastFrame = -1;
 
     for (let yc = 0; yc < H; yc += step) {
       // 该行覆盖的时间段（音频时间）
@@ -177,6 +182,23 @@ const Playfield = forwardRef<
         if (hi > max) max = hi;
       }
       if (min === 0 && max === 0) continue;
+
+      // 按该行对应的时间取一帧颜色；亮度随能量走
+      if (analysis && hop > 0 && analysis.frames > 0) {
+        const tMid = (tA + tB) / 2;
+        const frame = Math.min(analysis.frames - 1, Math.max(0, Math.round(tMid / 1000 / hop)));
+        if (frame !== lastFrame) {
+          lastFrame = frame;
+          const c = frame * 3;
+          const e = analysis.energy[frame] ?? 0;
+          const bright = Math.min(1, Math.max(0.25, Math.pow(e / analysis.reference, 0.6)));
+          const alpha = 0.35 + bright * 0.6;
+          ctx.fillStyle = `rgba(${analysis.color[c]},${analysis.color[c + 1]},${analysis.color[c + 2]},${alpha.toFixed(3)})`;
+        }
+      } else {
+        ctx.fillStyle = "rgba(150, 200, 240, 0.85)";
+      }
+
       const x0 = center - max * halfW;
       const x1 = center - min * halfW;
       ctx.fillRect(x0, yc, Math.max(1, x1 - x0), step);
@@ -202,14 +224,14 @@ const Playfield = forwardRef<
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [waveform, duration, lead, bodyH],
+    [waveform, spectrum, duration, lead, bodyH],
   );
 
   // 波形数据或高度变化时立刻重画一次（不然要等播放才刷新）
   useEffect(() => {
     drawWave(nowRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waveform, bodyH]);
+  }, [waveform, spectrum, bodyH]);
 
   // ── 网格（按 BPM 分段，第一小节从第一个 BPM 标记开始）────────────────
   const { grid, bars } = useMemo(() => {
