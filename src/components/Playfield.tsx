@@ -690,9 +690,11 @@ const Playfield = forwardRef<
           />
         )}
 
-        <div className="past" style={{ top: judgeY + 1 }} />
         <div className="judge" style={{ top: judgeY }}>
-          <div className="judge__line" />
+          <div
+            className="judge__line"
+            style={{ left: sideX("red"), width: sideX("blue") + SIDE_W - sideX("red") }}
+          />
           <span className="judge__now" ref={judgeRef} style={{ left: GUTTER_X + GUTTER_W / 2 }}>
             00:00.000
           </span>

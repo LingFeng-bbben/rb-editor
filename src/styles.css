@@ -758,16 +758,6 @@ button {
 }
 
 /* 判定线 */
-.past {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 3;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(4, 7, 11, 0.55), rgba(4, 7, 11, 0.3));
-}
-
 .judge {
   position: absolute;
   left: 0;
@@ -779,8 +769,7 @@ button {
 
 .judge__line {
   position: absolute;
-  left: 14px;
-  right: 14px;
+  /* left / width 由 JSX 按轨道区算，只覆盖能放 note 的范围 */
   top: -1px;
   height: 2px;
   background: #ff3b52;
