@@ -1,0 +1,149 @@
+import { memo, useState } from "react";
+
+export type Tool = "note" | "slide" | "bpm" | "reflect" | "chain";
+
+export const QUANTS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128];
+
+function Check({ on, label, hint }: { on: boolean; label: string; hint?: string }) {
+  return (
+    <div className="chk">
+      <span className={`chk__box ${on ? "is-on" : ""}`}>{on && "✓"}</span>
+      <span className="chk__text">
+        {label}
+        {hint && <em>{hint}</em>}
+      </span>
+    </div>
+  );
+}
+
+function Toolbar({
+  quant,
+  onQuant,
+  tool,
+  onTool,
+  onReshuffle,
+}: {
+  quant: number;
+  onQuant: (q: number) => void;
+  tool: Tool;
+  onTool: (t: Tool) => void;
+  onReshuffle: () => void;
+}) {
+  const [random, setRandom] = useState(true);
+  const [straight, setStraight] = useState(true);
+
+  return (
+    <aside className="tb">
+      <section className="tb__section">
+        <h3 className="tb__title">量化</h3>
+        <div className="quant">
+          {QUANTS.map((q) => (
+            <button
+              key={q}
+              className={`quant__btn ${quant === q ? "is-on" : ""}`}
+              onClick={() => onQuant(q)}
+            >
+              1/{q}
+            </button>
+          ))}
+        </div>
+        <p className="hint">小节线按 4/4 显示，细分线随量化变化</p>
+      </section>
+
+      <section className="tb__section">
+        <h3 className="tb__title">放置</h3>
+        <div className="seg seg--grid">
+          <button className={`seg__btn ${tool === "note" ? "is-on" : ""}`} onClick={() => onTool("note")}>
+            音符
+          </button>
+          <button className={`seg__btn ${tool === "slide" ? "is-on" : ""}`} onClick={() => onTool("slide")}>
+            slide
+          </button>
+          <button className={`seg__btn ${tool === "bpm" ? "is-on" : ""}`} onClick={() => onTool("bpm")}>
+            BPM 变化
+          </button>
+          <button
+            className={`seg__btn ${tool === "reflect" ? "is-on" : ""}`}
+            onClick={() => onTool("reflect")}
+          >
+            反射目标
+          </button>
+          <button className={`seg__btn ${tool === "chain" ? "is-on" : ""}`} onClick={() => onTool("chain")}>
+            chain
+          </button>
+        </div>
+        <p className="hint">
+          音符：点一下放单音符，按住向下拖成长按
+          <br />
+          slide：拖出轨迹；BPM：点一下填数值
+          <br />
+          反射目标：先点源，再点目标
+          <br />
+          chain：在单条轨道上框选，右键拆掉链
+        </p>
+      </section>
+
+      <section className="tb__section">
+        <h3 className="tb__title">轨道</h3>
+        <div onClick={() => setRandom(!random)}>
+          <Check on={random} label="随机轨道" hint="position = 0xFFFF，开局由客户端分配" />
+        </div>
+        <button className="mini-btn" onClick={onReshuffle}>
+          重新随机
+        </button>
+        <p className="hint">随机音符半透明闪烁，可点轨道预览落点</p>
+      </section>
+
+      <section className="tb__section">
+        <h3 className="tb__title">飞行时间</h3>
+        <div className="num">
+          <input defaultValue={2400} />
+          <span>ms</span>
+        </div>
+        <div className="chips">
+          {[1800, 2400, 3000].map((v) => (
+            <span key={v} className={`chip ${v === 2400 ? "is-on" : ""}`}>
+              {v}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <section className="tb__section">
+        <h3 className="tb__title">入场</h3>
+        <div className="chk-row" onClick={() => setStraight(!straight)}>
+          <Check on={straight} label="直着下落（无 VO）" />
+        </div>
+        <div className={`vo ${straight ? "is-dim" : ""}`}>
+          <span className="vo__label">VO 方向</span>
+          <div className="chips chips--tight">
+            {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+              <span key={d} className={`chip chip--sq ${d === 3 ? "is-on" : ""}`}>
+                {d}
+              </span>
+            ))}
+          </div>
+        </div>
+        <p className="hint">VO 每局方向固定，斜着入场；直落时 voFlag = 0</p>
+      </section>
+
+      <section className="tb__section tb__section--last">
+        <h3 className="tb__title">显示</h3>
+        <Check on label="小节线 / 量化线" />
+        <Check on label="反射虚线" />
+        <Check on label="判定线" />
+      </section>
+
+      <footer className="tb__foot">
+        <span>缩放</span>
+        <div className="zoom">
+          <button>−</button>
+          <b>100%</b>
+          <button>＋</button>
+        </div>
+      </footer>
+    </aside>
+  );
+}
+
+export default memo(Toolbar);

@@ -1,0 +1,108 @@
+import { memo, useEffect, useRef, useState } from "react";
+
+export type Command = "new" | "import" | "save" | "export" | "song" | "cover" | "preview";
+
+export type Difficulty = "Basic" | "Medium" | "Hard";
+
+const MENUS: { label: string; items: { cmd: Command; label: string; hint?: string }[] }[] = [
+  {
+    label: "文件",
+    items: [
+      { cmd: "new", label: "新建工程", hint: "Ctrl+N" },
+      { cmd: "import", label: "导入 .rb 谱面…", hint: "Ctrl+O" },
+      { cmd: "save", label: "保存工程", hint: "Ctrl+S" },
+      { cmd: "export", label: "导出 .rb 谱面…", hint: "Ctrl+E" },
+    ],
+  },
+  {
+    label: "编辑",
+    items: [
+      { cmd: "song", label: "歌曲信息…" },
+      { cmd: "cover", label: "设置封面…" },
+      { cmd: "preview", label: "设置预览时段…" },
+    ],
+  },
+];
+
+const DIFFS: Difficulty[] = ["Basic", "Medium", "Hard"];
+
+function MenuBar({
+  onCommand,
+  difficulty,
+  onDifficulty,
+  songTitle,
+}: {
+  onCommand: (c: Command) => void;
+  difficulty: Difficulty;
+  onDifficulty: (d: Difficulty) => void;
+  songTitle?: string;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open === null) return;
+    const close = (e: MouseEvent) => {
+      if (!barRef.current?.contains(e.target as Node)) setOpen(null);
+    };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+
+  return (
+    <header className="menubar" ref={barRef}>
+      <div className="brand">
+        <span className="brand__logo">RB</span>
+        <span className="brand__name">Reflec Beat plus 谱面编辑器</span>
+      </div>
+
+      <nav className="menus">
+        {MENUS.map((m, i) => (
+          <div className="menu" key={m.label}>
+            <button
+              className={`menu__btn ${open === i ? "is-open" : ""}`}
+              onClick={() => setOpen(open === i ? null : i)}
+            >
+              {m.label}
+            </button>
+            {open === i && (
+              <div className="menu__panel">
+                {m.items.map((it) => (
+                  <button
+                    key={it.cmd}
+                    className="menu__item"
+                    onClick={() => {
+                      onCommand(it.cmd);
+                      setOpen(null);
+                    }}
+                  >
+                    <span>{it.label}</span>
+                    {it.hint && <span className="menu__hint">{it.hint}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </nav>
+
+      {songTitle && <div className="songtitle">{songTitle}</div>}
+
+      <div className="diffs" role="tablist" aria-label="难度">
+        {DIFFS.map((d) => (
+          <button
+            key={d}
+            role="tab"
+            aria-selected={difficulty === d}
+            className={`diffs__tab ${difficulty === d ? "is-on" : ""}`}
+            onClick={() => onDifficulty(d)}
+          >
+            {d}
+          </button>
+        ))}
+      </div>
+    </header>
+  );
+}
+
+export default memo(MenuBar);

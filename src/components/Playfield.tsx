@@ -1,0 +1,416 @@
+import { forwardRef, memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  BEAT_MS,
+  FIELD_W,
+  GUTTER_W,
+  HEADER_H,
+  JUDGE_GAP,
+  MAIN_LANE_W,
+  PAD,
+  PX_PER_MS,
+  RULER_W,
+  SIDE_W,
+  TOP_GAP,
+  TOP_LANE_W,
+  mainLaneX,
+  sideX,
+  topLaneX,
+  yFor,
+  type Side,
+} from "../geometry";
+import type { MNote } from "../mock";
+import type { Tool } from "./Toolbar";
+import SideTrack from "./SideTrack";
+
+export interface PlayfieldHandle {
+  setNow: (ms: number) => void;
+}
+
+const TOP_GROUP_X: Record<Side, number> = {
+  red: sideX("red"),
+  blue: sideX("blue") + MAIN_LANE_W * 7 + TOP_GAP,
+};
+
+const GUTTER_X = PAD + RULER_W + SIDE_W;
+
+type Hit = { side: Side; kind: "main" | "top"; lane: number };
+
+function LaneBackground({ side }: { side: Side }) {
+  return (
+    <>
+      <div className="topgroup" style={{ left: TOP_GROUP_X[side], width: TOP_LANE_W * 3 }} />
+      {[0, 1, 2].map((i) => (
+        <span
+          key={`t${i}`}
+          className="lb lb--top"
+          style={{ left: topLaneX(side, i) - TOP_LANE_W / 2, width: TOP_LANE_W }}
+        />
+      ))}
+      {[0, 1, 2, 3, 4, 5, 6].map((l) => (
+        <span
+          key={`m${l}`}
+          className={`lb lb--main ${l % 2 ? "lb--alt" : ""}`}
+          style={{ left: mainLaneX(side, l) - MAIN_LANE_W / 2, width: MAIN_LANE_W }}
+        />
+      ))}
+    </>
+  );
+}
+
+function fmt(ms: number) {
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const f = Math.floor(ms % 1000);
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(f).padStart(3, "0")}`;
+}
+
+const Playfield = forwardRef<
+  PlayfieldHandle,
+  {
+    quant: number;
+    notes: MNote[];
+    chains: string[][];
+    tool: Tool;
+    bpmEvents: { time: number; bpm: number }[];
+    links: { from: string; to: string }[];
+    peaks: number[];
+    duration: number;
+    endTime: number;
+    onAddChain: (group: string[]) => void;
+    onRemoveChain: (index: number) => void;
+  }
+>(function Playfield(
+  { quant, notes, chains, tool, bpmEvents, links, peaks, duration, endTime, onAddChain, onRemoveChain },
+  ref,
+) {
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const waveRef = useRef<HTMLCanvasElement>(null);
+  const nowRef = useRef(0);
+  const [h, setH] = useState(0);
+  const [band, setBand] = useState<(Hit & { y1: number; y2: number }) | null>(null);
+  const judgeRef = useRef<HTMLSpanElement>(null);
+  const judgeStamp = useRef(0);
+  const dragRef = useRef<(Hit & { startY: number; endY: number }) | null>(null);
+
+  useLayoutEffect(() => {
+    const el = fieldRef.current!;
+    const measure = () => setH(el.clientHeight);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+
+  const judgeY = h ? h - JUDGE_GAP : 0;
+  const ready = h > 200;
+  const bodyH = Math.max(0, h - HEADER_H);
+
+  const drawWave = (now: number) => {
+    const cv = waveRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    const H = bodyH;
+    if (cv.width !== GUTTER_W || cv.height !== H) {
+      cv.width = GUTTER_W;
+      cv.height = H;
+    }
+    ctx.clearRect(0, 0, GUTTER_W, H);
+    if (peaks.length < 2 || duration <= 0) return;
+    const base = H - JUDGE_GAP;
+    ctx.fillStyle = "rgba(150, 200, 240, 0.55)";
+    for (let yc = 0; yc < H; yc += 4) {
+      const t = now + ((base - yc) / PX_PER_MS);
+      if (t < 0 || t > duration) continue;
+      const idx = Math.round((t / duration) * (peaks.length - 1));
+      const p = Math.min(1, Math.pow(peaks[idx] ?? 0, 0.8));
+      const w = 2 + p * (GUTTER_W - 16);
+      ctx.fillRect((GUTTER_W - w) / 2, yc, w, 2);
+    }
+  };
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      setNow(ms: number) {
+        nowRef.current = ms;
+        const el = fieldRef.current;
+        if (el) {
+          const ty = `translateY(${ms * PX_PER_MS}px)`;
+          const layers = el.getElementsByClassName("scroll-y");
+          for (let i = 0; i < layers.length; i++) (layers[i] as HTMLElement).style.transform = ty;
+        }
+        drawWave(ms);
+        if (Math.abs(ms - judgeStamp.current) > 90) {
+          judgeStamp.current = ms;
+          if (judgeRef.current) judgeRef.current.textContent = fmt(ms);
+        }
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [peaks, duration, bodyH],
+  );
+
+  // ── 网格（按 BPM 分段，第一小节从第一个 BPM 标记开始）────────────────
+  const { grid, bars } = useMemo(() => {
+    const g: { y: number; kind: "bar" | "beat" | "sub"; key: string }[] = [];
+    const b: { y: number; num: number }[] = [];
+    if (!ready) return { grid: g, bars: b };
+
+    const stepBeats = 4 / quant;
+    const pxStep = stepBeats * 76;
+    const stride = Math.max(1, Math.ceil(5 / Math.max(pxStep, 0.001)));
+    const step = stepBeats * stride;
+
+    const events = (bpmEvents.length ? [...bpmEvents] : [{ time: 0, bpm: 175 }]).sort(
+      (x, z) => x.time - z.time,
+    );
+    const origin = events[0].time;
+    const end = Math.max(endTime, duration, 1000);
+    let beatAt = 0;
+    let lastBar = -1e9;
+
+    for (let i = 0; i < events.length; i++) {
+      const segStart = i === 0 ? origin : events[i].time;
+      const segEnd = i + 1 < events.length ? events[i + 1].time : Number.POSITIVE_INFINITY;
+      const beatMs = 60000 / (events[i].bpm > 0 ? events[i].bpm : 120);
+      const stop = Math.min(segEnd, end);
+
+      for (let k = 0; ; k += step) {
+        const t = segStart + (k - beatAt) * beatMs;
+        if (t > stop) break;
+        const y = yFor(t, judgeY - HEADER_H, 0);
+        if (y < -400 && t > end) break;
+        const isBar = Math.abs(k / 4 - Math.round(k / 4)) < 1e-6;
+        const isBeat = Math.abs(k - Math.round(k)) < 1e-6;
+        g.push({ y, kind: isBar ? "bar" : isBeat ? "beat" : "sub", key: `s${i}-${k}` });
+        if (isBar && k / 4 > lastBar + 0.5) {
+          lastBar = k / 4;
+          b.push({ y, num: Math.round(k / 4) + 1 });
+        }
+      }
+      if (segEnd === Number.POSITIVE_INFINITY) break;
+      beatAt += (segEnd - segStart) / beatMs;
+    }
+    return { grid: g, bars: b };
+  }, [ready, quant, bpmEvents, endTime, duration, judgeY]);
+
+  const bpmLines = useMemo(
+    () => bpmEvents.map((ev) => ({ ...ev, y: yFor(ev.time, judgeY, 0) })),
+    [bpmEvents, judgeY],
+  );
+
+  const noteById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
+
+  const point = (id: string) => {
+    const n = noteById.get(id);
+    if (!n) return { x: 0, y: 0 };
+    return {
+      x: n.top ? topLaneX(n.side, n.lane) : mainLaneX(n.side, n.lane),
+      y: yFor(n.time, judgeY, 0),
+    };
+  };
+
+  // ── chain 框选 ────────────────────────────────────────
+  const laneAt = (clientX: number, clientY: number): (Hit & { y: number }) | null => {
+    const el = fieldRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    for (const side of ["red", "blue"] as Side[]) {
+      const x0 = sideX(side);
+      if (x < x0 || x > x0 + SIDE_W) continue;
+      const topBase = side === "red" ? x0 : x0 + MAIN_LANE_W * 7 + TOP_GAP;
+      const mainBase = side === "red" ? x0 + TOP_LANE_W * 3 + TOP_GAP : x0;
+      if (x >= topBase && x < topBase + TOP_LANE_W * 3) {
+        return { side, kind: "top", lane: 2 - Math.floor((x - topBase) / TOP_LANE_W), y };
+      }
+      if (x >= mainBase && x < mainBase + MAIN_LANE_W * 7) {
+        return { side, kind: "main", lane: 6 - Math.floor((x - mainBase) / MAIN_LANE_W), y };
+      }
+    }
+    return null;
+  };
+
+  const yToTime = (y: number) => nowRef.current + (judgeY - y) / PX_PER_MS;
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    if (tool !== "chain" || e.button !== 0) return;
+    const hit = laneAt(e.clientX, e.clientY);
+    if (!hit) return;
+    dragRef.current = { side: hit.side, kind: hit.kind, lane: hit.lane, startY: hit.y, endY: hit.y };
+    setBand({ side: hit.side, kind: hit.kind, lane: hit.lane, y1: hit.y, y2: hit.y });
+    e.preventDefault();
+  };
+
+  const onMouseMove = (e: React.MouseEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const y = e.clientY - fieldRef.current!.getBoundingClientRect().top;
+    d.endY = y;
+    setBand({ side: d.side, kind: d.kind, lane: d.lane, y1: d.startY, y2: y });
+  };
+
+  const finishDrag = () => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setBand(null);
+    if (!d) return;
+
+    const t1 = yToTime(Math.min(d.startY, d.endY));
+    const t2 = yToTime(Math.max(d.startY, d.endY));
+    const tA = Math.min(t1, t2);
+    const tB = Math.max(t1, t2);
+    const picked = notes
+      .filter((n) => n.side === d.side && (d.kind === "top" ? !!n.top : !n.top) && n.lane === d.lane)
+      .filter((n) => n.time >= tA && n.time <= tB)
+      .sort((a, z) => a.time - z.time);
+
+    if (picked.length >= 2) onAddChain(picked.map((n) => n.id));
+  };
+
+  const onContextMenu = (e: React.MouseEvent) => {
+    if (tool !== "chain") return;
+    const el = (e.target as HTMLElement).closest("[data-id]");
+    const id = el?.getAttribute("data-id");
+    if (!id) return;
+    const idx = chains.findIndex((g) => g.includes(id));
+    if (idx >= 0) {
+      e.preventDefault();
+      onRemoveChain(idx);
+    }
+  };
+
+  const bandRect = (() => {
+    if (!band) return null;
+    const cx = band.kind === "top" ? topLaneX(band.side, band.lane) : mainLaneX(band.side, band.lane);
+    const w = band.kind === "top" ? TOP_LANE_W : MAIN_LANE_W;
+    const top = Math.min(band.y1, band.y2);
+    return { left: cx - w / 2, width: w, top, height: Math.abs(band.y2 - band.y1) };
+  })();
+
+  return (
+    <div className="stage">
+      <div
+        className={`field ${tool === "chain" ? "is-chaining" : ""}`}
+        ref={fieldRef}
+        style={{ width: FIELD_W }}
+        onMouseDown={onMouseDown}
+        onMouseMove={onMouseMove}
+        onMouseUp={finishDrag}
+        onMouseLeave={() => dragRef.current && finishDrag()}
+        onContextMenu={onContextMenu}
+      >
+        <div className="field__bg" style={{ top: HEADER_H }}>
+          <LaneBackground side="red" />
+          <LaneBackground side="blue" />
+        </div>
+
+        <div className="field__grid" style={{ top: HEADER_H }}>
+          <div className="grid-inner scroll-y">
+            {grid.map((g) => (
+              <div key={g.key} className={`gline gline--${g.kind}`} style={{ top: g.y }} />
+            ))}
+          </div>
+        </div>
+
+        <div className="ruler" style={{ width: RULER_W, top: HEADER_H, height: bodyH }}>
+          <div className="ruler-inner scroll-y">
+            {bars.map((b) => (
+              <span key={b.num} className="ruler__num" style={{ top: b.y }}>
+                {b.num}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="wavecol" style={{ left: GUTTER_X, width: GUTTER_W, top: HEADER_H, height: bodyH }}>
+          <canvas ref={waveRef} className="wavecol__canvas" />
+          <span className="wavecol__label">AUDIO</span>
+        </div>
+
+        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} />
+        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} />
+
+        <div className="bpm-layer scroll-y">
+          {bpmLines.map((b) => (
+            <div key={b.time} className="bpmline" style={{ top: b.y }}>
+              <span className="bpmline__label">{b.bpm}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="links-wrap scroll-y">
+        <svg className="links" width={FIELD_W} height={h} aria-hidden>
+          <defs>
+            <marker
+              id="rb-arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="5"
+              markerHeight="5"
+              orient="auto-start-reverse"
+            >
+              <path d="M0 0 L10 5 L0 10 z" fill="#ffc451" />
+            </marker>
+          </defs>
+          <g>
+            {links.map((l) => {
+              const a = point(l.from);
+              const b = point(l.to);
+              const mx = (a.x + b.x) / 2;
+              const my = (a.y + b.y) / 2 - Math.min(46, Math.abs(a.x - b.x) * 0.12 + 18);
+              return (
+                <path
+                  key={`${l.from}-${l.to}`}
+                  d={`M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`}
+                  className="linkpath"
+                  markerEnd="url(#rb-arrow)"
+                />
+              );
+            })}
+          </g>
+        </svg>
+        </div>
+
+        {bandRect && (
+          <div
+            className="chainband"
+            style={{
+              left: bandRect.left,
+              width: bandRect.width,
+              top: bandRect.top,
+              height: bandRect.height,
+            }}
+          />
+        )}
+
+        <div className="past" style={{ top: judgeY + 1 }} />
+        <div className="judge" style={{ top: judgeY }}>
+          <span className="judge__label">判定线</span>
+          <div className="judge__line" />
+          <span className="judge__now" ref={judgeRef} style={{ left: GUTTER_X + GUTTER_W / 2 }}>
+            00:00.000
+          </span>
+          <span className="judge__hint">音符到达这里发声</span>
+        </div>
+      </div>
+
+      <div className="stage__legend">
+        <span className="lg lg--note">普通音符</span>
+        <span className="lg lg--target">反射目标</span>
+        <span className="lg lg--sim">同时押</span>
+        <span className="lg lg--top">上排</span>
+        <span className="lg lg--long">长按</span>
+        <span className="lg lg--slide">slide</span>
+        <span className="lg lg--chain">chain</span>
+        <span className="lg lg--bpm">BPM 变化</span>
+        <span className="lg lg--link">反射连线</span>
+      </div>
+    </div>
+  );
+});
+
+export default memo(Playfield);
