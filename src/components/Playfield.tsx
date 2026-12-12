@@ -524,11 +524,18 @@ const Playfield = forwardRef<
       if (v && Number.isFinite(num) && num > 0) onAddBpm(t, num);
     } else if (tool === "reflect") {
       if (!id) return;
-      if (!pendingSource) setPendingSource(id);
-      else if (pendingSource !== id) {
-        onAddLink(pendingSource, id);
-        setPendingSource(null);
+      if (!pendingSource) {
+        setPendingSource(id);
+        return;
       }
+      if (pendingSource === id) return;
+      // 反射只能跨侧：1P 连 2P，同侧不成立
+      const a = noteById.get(pendingSource);
+      const b = noteById.get(id);
+      if (!a || !b) return;
+      if (a.side === b.side) return;
+      onAddLink(pendingSource, id);
+      setPendingSource(null);
     } else if (tool === "slide") {
       if (!slideStart) {
         if (!id) return; // 第一次必须点在某颗音符上
