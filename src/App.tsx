@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuBar, { type Command, type Difficulty } from "./components/MenuBar";
 import Toolbar, { type Tool } from "./components/Toolbar";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
@@ -9,7 +9,7 @@ import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
 import type { RbChart } from "./rb/rbff";
-import { chartToNotes, chartLinks } from "./rb/toEditor";
+import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 
 type DialogKind = "song" | "cover" | "preview" | "export" | null;
 
@@ -301,7 +301,7 @@ export default function App() {
     stopPlayback();
     setChart(c);
     setNotes(chartToNotes(c, randSeed));
-    setChains([]);
+    setChains(chartChains(c));
     setBpmEvents([
       { time: 0, bpm: c.bpm },
       ...c.bpms.filter((b) => b.time > 0 && b.bpm > 0),
@@ -433,6 +433,9 @@ export default function App() {
 
   setZoom(zoom);
 
+  // 同侧同时押（双压）→ 金色闪烁光环
+  const viewNotes = useMemo(() => markSim(notes), [notes]);
+
   return (
     <div className="app">
       <MenuBar
@@ -463,7 +466,7 @@ export default function App() {
         <Playfield
           ref={playfieldRef}
           quant={quant}
-          notes={notes}
+          notes={viewNotes}
           chains={chains}
           tool={tool}
           bpmEvents={bpmEvents}

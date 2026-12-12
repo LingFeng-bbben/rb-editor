@@ -112,12 +112,14 @@ export default function SideTrack({
   height,
   notes,
   chains,
+  range,
 }: {
   side: Side;
   judgeY: number;
   height: number;
   notes: MNote[];
   chains: string[][];
+  range: { from: number; to: number };
 }) {
   const cells: { k: "top" | "lane" | "gap"; i?: number }[] =
     side === "red"
@@ -136,20 +138,27 @@ export default function SideTrack({
           { k: "top", i: 0 },
         ];
 
-  const mine = notes.filter((n) => n.side === side);
+  const mine = notes.filter(
+    (n) =>
+      n.side === side &&
+      n.time >= range.from &&
+      n.time <= range.to &&
+      (n.kind !== "long" || n.time + (n.longTime ?? 0) >= range.from),
+  );
   // 音符容器从表头下方开始，坐标要减去 HEADER_H
   const y0 = judgeY - HEADER_H;
 
-  const chainLinks = chains.filter((group) => mine.some((n) => n.id === group[0])).flatMap((group) =>
-    group.slice(0, -1).map((id, idx) => {
-      const a = group[idx];
-      const b = group[idx + 1];
-      const na = mine.find((n) => n.id === a)!;
-      const nb = mine.find((n) => n.id === b)!;
+  // 链只画两端都在可见窗口内的段（池化后端点可能被裁掉）
+  const byId = new Map(mine.map((n) => [n.id, n]));
+  const chainLinks = chains.flatMap((group) =>
+    group.slice(0, -1).flatMap((id, idx) => {
+      const na = byId.get(id);
+      const nb = byId.get(group[idx + 1]);
+      if (!na || !nb) return [];
       const x = (na.top ? topLaneX(side, na.lane) : mainLaneX(side, na.lane)) - sideX(side);
       const y1 = yFor(na.time, y0, 0);
       const y2 = yFor(nb.time, y0, 0);
-      return { key: `${a}-${b}`, x, top: Math.min(y1, y2), h: Math.abs(y1 - y2), isTop: !!na.top };
+      return [{ key: `${id}-${group[idx + 1]}`, x, top: Math.min(y1, y2), h: Math.abs(y1 - y2), isTop: !!na.top }];
     }),
   );
 
