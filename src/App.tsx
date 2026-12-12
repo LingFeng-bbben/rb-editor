@@ -57,6 +57,10 @@ export default function App() {
 
   useEffect(() => {
     hitSoundRef.current = hitSound;
+    const ctx = ctxRef.current;
+    if (!hitSound) stopScheduler();
+    else if (ctx && playingRef.current)
+      startScheduler(ctx, smoothRef.current.pos, ctx.currentTime + 0.02);
   }, [hitSound]);
   const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>(MOCK_BPM);
   const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
@@ -69,7 +73,6 @@ export default function App() {
   const offsetRef = useRef(0);
   const rafRef = useRef(0);
   const notesRef = useRef<MNote[]>([]);
-  const prevNowRef = useRef(0);
   const clickBufRef = useRef<AudioBuffer | null>(null);
   const hitSoundRef = useRef(true);
   // 用 performance.now 的高精度时钟做滚动，DSP 时间只用来校准
@@ -97,21 +100,90 @@ export default function App() {
     return offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000;
   };
 
-  const click = useCallback((ctx: AudioContext) => {
-    if (!clickBufRef.current) {
-      const len = Math.floor(ctx.sampleRate * 0.035);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        d[i] = Math.sin((2 * Math.PI * 1200 * i) / ctx.sampleRate) * Math.exp(-i / (len * 0.22)) * 0.6;
-      }
-      clickBufRef.current = buf;
+  /** 打击音 buffer 只建一次 */
+  const ensureClick = (ctx: AudioContext) => {
+    if (clickBufRef.current) return clickBufRef.current;
+    const len = Math.floor(ctx.sampleRate * 0.035);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] =
+        Math.sin((2 * Math.PI * 1200 * i) / ctx.sampleRate) *
+        Math.exp(-i / (len * 0.22)) *
+        0.6;
     }
-    const src = ctx.createBufferSource();
-    src.buffer = clickBufRef.current;
-    src.connect(ctx.destination);
-    src.start();
-  }, []);
+    clickBufRef.current = buf;
+    return buf;
+  };
+
+  // 正解音排程：照 MajdataNet 的 Transport.schedule，全部按 AudioContext 时钟定时
+  const schedRef = useRef<{
+    started: number;
+    offset: number;
+    next: number;
+    timer: number;
+    order: MNote[];
+    voices: Set<AudioBufferSourceNode>;
+  } | null>(null);
+
+  const stopScheduler = () => {
+    const s = schedRef.current;
+    if (!s) return;
+    clearInterval(s.timer);
+    for (const v of s.voices) {
+      try {
+        v.stop();
+      } catch {
+        /* already ended */
+      }
+      v.disconnect();
+    }
+    s.voices.clear();
+    schedRef.current = null;
+  };
+
+  const startScheduler = (ctx: AudioContext, offsetMs: number, startedAt: number) => {
+    stopScheduler();
+    const order = [...notesRef.current].sort((a, b) => a.time - b.time);
+    let i = order.findIndex((n) => n.time >= offsetMs);
+    if (i < 0) i = order.length;
+    const s = {
+      started: startedAt,
+      offset: offsetMs,
+      next: i,
+      timer: 0,
+      order,
+      voices: new Set<AudioBufferSourceNode>(),
+    };
+    schedRef.current = s;
+
+    const AHEAD = 1.5; // 提前排 1.5 秒
+    const LATE = 0.05; // 迟到超过 50ms 就不响了
+    const pump = () => {
+      if (schedRef.current !== s) return;
+      const now = ctx.currentTime;
+      const buf = ensureClick(ctx);
+      while (s.next < s.order.length) {
+        const n = s.order[s.next];
+        const when = s.started + (n.time - s.offset) / 1000;
+        if (when > now + AHEAD) break;
+        if (when >= now - LATE) {
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.start(Math.max(when, now));
+          s.voices.add(src);
+          src.onended = () => {
+            s.voices.delete(src);
+            src.disconnect();
+          };
+        }
+        s.next++;
+      }
+    };
+    pump();
+    s.timer = window.setInterval(pump, 250);
+  };
 
   const tick = useCallback(() => {
     const ctx = ctxRef.current;
@@ -130,18 +202,6 @@ export default function App() {
     }
     sm.pos = pos;
 
-    // 判定线打击音
-    if (hitSoundRef.current && pos > prevNowRef.current && pos - prevNowRef.current < 400) {
-      let played = 0;
-      for (const n of notesRef.current) {
-        if (n.time > prevNowRef.current && n.time <= pos) {
-          click(ctx);
-          if (++played >= 6) break;
-        }
-      }
-    }
-    prevNowRef.current = pos;
-
     pushNow(pos);
     rafRef.current = requestAnimationFrame(tick);
   }, [pushNow]);
@@ -155,11 +215,13 @@ export default function App() {
     src.buffer = buf;
     src.connect(ctx.destination);
     const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS) / 1000, buf.duration);
-    src.start(0, offset);
+    // BGM 和正解音都按同一个 AudioContext 时间点排程，做到采样级对齐
+    const started = ctx.currentTime + 0.02;
+    src.start(started, offset);
     srcRef.current = src;
-    startAtRef.current = ctx.currentTime;
+    startAtRef.current = started;
     smoothRef.current = { perf: performance.now(), pos: offsetRef.current };
-    prevNowRef.current = offsetRef.current;
+    if (hitSoundRef.current) startScheduler(ctx, offsetRef.current, started);
     lastSyncRef.current = performance.now();
     playingRef.current = true;
     setPlaying(true);
@@ -175,6 +237,7 @@ export default function App() {
   }, [tick]);
 
   const pause = useCallback(() => {
+    stopScheduler();
     const ctx = ctxRef.current;
     if (ctx) offsetRef.current = smoothRef.current.pos;
     srcRef.current?.stop();
@@ -219,6 +282,7 @@ export default function App() {
 
   /** 导入/换难度前先把播放停掉，否则旧的音频时钟会把 now 顶飞 */
   const stopPlayback = useCallback(() => {
+    stopScheduler();
     try {
       srcRef.current?.stop();
     } catch {
