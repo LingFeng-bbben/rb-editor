@@ -70,7 +70,7 @@ export function assignRandomLanes(
     const busy: Busy[] = [];
     // 固定轨道的普通音符先占位（链成员单独处理）
     for (const n of mine) {
-      if (n.random || inChain.has(n.id)) continue;
+      if (n.random || inChain.has(n.id) || n.kind === "slide") continue;
       busy.push({ lane: n.lane, start: n.time - EDGE, end: n.time + spanOf(n) });
     }
 
@@ -88,7 +88,9 @@ export function assignRandomLanes(
     }
 
     // 2) 其余随机音符
-    const randoms = mine.filter((n) => n.random && !inChain.has(n.id)).sort((a, b) => a.time - b.time);
+    const randoms = mine
+      .filter((n) => n.random && !inChain.has(n.id) && n.kind !== "slide")
+      .sort((a, b) => a.time - b.time);
     for (const n of randoms) {
       const start = n.time - EDGE;
       const end = n.time + spanOf(n);

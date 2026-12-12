@@ -19,6 +19,14 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
     return positionRandom ? n.position === 0xffff : (n.flags & 0x10) !== 0;
   };
 
+  // slide 节点表：note 编号 → 各段（lane / time）
+  const segsByNote = new Map<number, { seg: number; lane: number; time: number }[]>();
+  for (const s of chart.slides) {
+    const list = segsByNote.get(s.number) ?? [];
+    list.push({ seg: s.seg, lane: s.lane, time: s.time });
+    segsByNote.set(s.number, list);
+  }
+
   const out: MNote[] = [];
   for (const n of chart.notes) {
     const top = n.isTop === 1;
@@ -28,7 +36,7 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
     if (n.type === 1 && n.longTime > 0) kind = "long";
     else if (n.type === 2) kind = "slide";
 
-    out.push({
+    const item: MNote = {
       id: `n${n.number}`,
       side: n.color === 0 ? "red" : "blue",
       lane: isRandom ? 0 : n.position,
@@ -39,7 +47,24 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
       vo: n.voFlag === 2,
       random: isRandom,
       target: targets.has(n.number),
-    });
+    };
+
+    if (kind === "slide") {
+      const segs = (segsByNote.get(n.number) ?? []).slice().sort((a, b) => a.seg - b.seg);
+      const startLane = n.position <= 6 ? n.position : segs[0]?.lane ?? 0;
+      const path = [
+        { lane: startLane, time: n.startTime },
+        ...segs.map((s) => ({ lane: s.lane, time: s.time })),
+      ];
+      if (path.length >= 2) {
+        item.slidePath = path;
+        item.slideTo = path[path.length - 1];
+        item.lane = startLane;
+        item.random = false;
+      }
+    }
+
+    out.push(item);
   }
   return assignRandomLanes(out, seed, chartChains(chart));
 }

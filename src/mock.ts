@@ -18,6 +18,8 @@ export interface MNote {
   random?: boolean;
   vo?: boolean;
   slideTo?: { lane: number; time: number };
+  /** 从谱面读出来的 slide 路径（含起点），按时间排序 */
+  slidePath?: { lane: number; time: number }[];
 }
 
 const at = (beat: number) => NOW + beat * BEAT_MS;

@@ -48,60 +48,92 @@ function NoteGlyph({ n, judgeY }: { n: MNote; judgeY: number }) {
     );
   }
 
-  if (n.kind === "slide" && n.slideTo) {
-    // 箭头按 lane 等分，落在轨道中心；第一个到最后一个 node 之间连黄线
-    const laneDelta = n.slideTo.lane - n.lane;
-    const laneSteps = Math.max(1, Math.abs(laneDelta));
-    const count = Math.max(2, Math.min(9, laneSteps + 1));
-    const nodes = Array.from({ length: count }, (_, i) => {
-      const t = i / (count - 1);
-      const lane = Math.round(n.lane + laneDelta * t);
-      return {
-        x: mainLaneX(n.side, lane) - ox,
-        y: yFor(n.time + (n.slideTo!.time - n.time) * t, judgeY, 0),
-      };
-    });
+  if (n.kind === "slide") {
+    // 节点：优先用谱面里的路径（多段）；旧的手画 slide 只有起点 + slideTo
+    const path =
+      n.slidePath && n.slidePath.length >= 2
+        ? n.slidePath
+        : n.slideTo
+          ? [
+              { lane: n.lane, time: n.time },
+              { lane: n.slideTo.lane, time: n.slideTo.time },
+            ]
+          : [];
+    if (path.length >= 2) {
+      const nodes = path.map((p) => ({
+        x: mainLaneX(n.side, p.lane) - ox,
+        y: yFor(p.time, judgeY, 0),
+      }));
+      const R = 15;
 
-    const first = nodes[0];
-    const last = nodes[nodes.length - 1];
-    const bx = last.x - first.x;
-    const by = last.y - first.y;
-    const blen = Math.hypot(bx, by) || 1;
-    const bang = (Math.atan2(by, bx) * 180) / Math.PI;
-    const bux = bx / blen;
-    const buy = by / blen;
-    const dir = bux >= 0 ? "right" : "left";
-    const R = 15;
-
-    return (
-      <>
-        {/* 光带两端圆头的圆心落在首尾 note 上 */}
-        <span
-          className="slide__beam"
-          style={{
-            left: first.x - bux * R,
-            top: first.y - buy * R - R,
-            width: blen + R * 2,
-            transform: `rotate(${bang}deg)`,
-          }}
-        />
-        {nodes.slice(0, -1).map((p, i) => (
+      const segs = nodes.slice(0, -1).map((a, i) => {
+        const b = nodes[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+        return (
           <span
-            key={i}
+            key={`b${i}`}
+            className="slide__beam"
+            style={{
+              left: a.x - (dx / len) * R,
+              top: a.y - (dy / len) * R - R,
+              width: len + R * 2,
+              transform: `rotate(${ang}deg)`,
+            }}
+          />
+        );
+      });
+
+      // 箭头朝向：取最近一个「有横向位移」的相邻段，纯竖直段沿用前一段的方向
+      const dirOf = (i: number): "left" | "right" => {
+        for (let k = i; k < nodes.length - 1; k++) {
+          const dx = nodes[k + 1].x - nodes[k].x;
+          if (Math.abs(dx) > 0.5) return dx > 0 ? "right" : "left";
+        }
+        for (let k = i - 1; k >= 0; k--) {
+          const dx = nodes[k + 1].x - nodes[k].x;
+          if (Math.abs(dx) > 0.5) return dx > 0 ? "right" : "left";
+        }
+        return "right";
+      };
+
+      const arrows = nodes.slice(0, -1).map((p, i) => {
+        const dir = dirOf(i);
+        return (
+          <span
+            key={`n${i}`}
             className={`slide__node slide__node--${n.side} slide__node--${dir}`}
             style={{ left: p.x, top: p.y }}
           />
-        ))}
-        <span
-          className={`slide__cap slide__cap--${n.side}`}
-          style={{
-            left: last.x + bux * 9,
-            top: last.y + buy * 9,
-            transform: `translate(-50%, -50%) rotate(${bang + 90}deg)`,
-          }}
-        />
-      </>
-    );
+        );
+      });
+
+      const aLast = nodes[nodes.length - 2];
+      const bLast = nodes[nodes.length - 1];
+      const dx = bLast.x - aLast.x;
+      const dy = bLast.y - aLast.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const bang = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+      return (
+        <>
+          {segs}
+          {arrows}
+          <span
+            className={`slide__cap slide__cap--${n.side}`}
+            style={{
+              left: bLast.x + ux * 9,
+              top: bLast.y + uy * 9,
+              transform: `translate(-50%, -50%) rotate(${bang + 90}deg)`,
+            }}
+          />
+        </>
+      );
+    }
   }
 
   return <span className={cls} data-id={n.id} style={{ left: x, top: y }} />;
