@@ -6,6 +6,7 @@ import { CoverDialog, ExportDialog, PreviewDialog, SongInfoDialog } from "./comp
 import { NOTES, CHAINS, type MNote } from "./mock";
 import { NOW } from "./geometry";
 import { loadRbPackage, type RbPackage } from "./rb/package";
+import { buildWaveform, type Waveform } from "./waveform";
 import type { RbChart } from "./rb/rbff";
 import { chartToNotes, chartLinks } from "./rb/toEditor";
 
@@ -42,7 +43,7 @@ export default function App() {
   const [chart, setChart] = useState<RbChart | null>(null);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
-  const [peaks, setPeaks] = useState<number[]>([]);
+  const [waveform, setWaveform] = useState<Waveform | null>(null);
   const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>(MOCK_BPM);
   const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
 
@@ -201,7 +202,7 @@ export default function App() {
   const onImportFile = async (file: File) => {
     try {
       stopPlayback();
-      setPeaks([]);
+      setWaveform(null);
       setDuration(0);
       const p = await loadRbPackage(file);
       if (!p.charts.Basic && !p.charts.Medium && !p.charts.Hard) {
@@ -217,17 +218,7 @@ export default function App() {
         const buf = await ctx.decodeAudioData(data);
         bufferRef.current = buf;
         setDuration(Math.max(0, buf.duration * 1000 - CLIENT_LEAD_MS));
-        const ch = buf.getChannelData(0);
-        const bins = 900;
-        const step = Math.floor(ch.length / bins) || 1;
-        const out: number[] = [];
-        for (let i = 0; i < bins; i++) {
-          let m = 0;
-          for (let j = 0; j < step; j += 8) m = Math.max(m, Math.abs(ch[i * step + j] ?? 0));
-          out.push(m);
-        }
-        const mx = Math.max(...out, 1e-6);
-        setPeaks(out.map((v) => Math.min(1, v / mx)));
+        setWaveform(buildWaveform(buf));
 
       }
     } catch (err) {
@@ -318,7 +309,7 @@ export default function App() {
           tool={tool}
           bpmEvents={bpmEvents}
           links={links}
-          peaks={peaks}
+          waveform={waveform}
           duration={duration}
           lead={CLIENT_LEAD_MS}
           endTime={chart ? Math.max(chart.endTime, duration) : NOW + 20000}

@@ -1,4 +1,4 @@
-import { forwardRef, memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BEAT_MS,
   FIELD_W,
@@ -20,6 +20,7 @@ import {
 } from "../geometry";
 import type { MNote } from "../mock";
 import type { Tool } from "./Toolbar";
+import type { Waveform } from "../waveform";
 import SideTrack from "./SideTrack";
 
 export interface PlayfieldHandle {
@@ -73,7 +74,7 @@ const Playfield = forwardRef<
     tool: Tool;
     bpmEvents: { time: number; bpm: number }[];
     links: { from: string; to: string }[];
-    peaks: number[];
+    waveform: Waveform | null;
     duration: number;
     lead: number;
     endTime: number;
@@ -94,7 +95,7 @@ const Playfield = forwardRef<
     tool,
     bpmEvents,
     links,
-    peaks,
+    waveform,
     duration,
     lead,
     endTime,
@@ -142,16 +143,43 @@ const Playfield = forwardRef<
       cv.height = H;
     }
     ctx.clearRect(0, 0, GUTTER_W, H);
-    if (peaks.length < 2 || duration <= 0) return;
+
+    const center = GUTTER_W / 2;
+    const halfW = GUTTER_W / 2 - 5;
+
+    // 中线
+    ctx.fillStyle = "rgba(120, 150, 180, 0.25)";
+    ctx.fillRect(center - 0.5, 0, 1, H);
+
+    const wf = waveform;
+    if (!wf || wf.data.length < 2 || !(wf.duration > 0)) return;
+    const buckets = wf.data.length / 2;
+    const durMs = wf.duration * 1000; // buildWaveform 的 duration 是秒
     const base = H - JUDGE_GAP;
-    ctx.fillStyle = "rgba(150, 200, 240, 0.55)";
-    for (let yc = 0; yc < H; yc += 4) {
-      const t = now + lead + (base - yc) / PX_PER_MS;
-      if (t < 0 || t > duration + lead) continue;
-      const idx = Math.round((t / (duration + lead)) * (peaks.length - 1));
-      const p = Math.min(1, Math.pow(peaks[idx] ?? 0, 0.8));
-      const w = 2 + p * (GUTTER_W - 16);
-      ctx.fillRect((GUTTER_W - w) / 2, yc, w, 2);
+    const step = 2;
+    ctx.fillStyle = "rgba(150, 200, 240, 0.85)";
+
+    for (let yc = 0; yc < H; yc += step) {
+      // 该行覆盖的时间段（音频时间）
+      const tA = now + lead + (base - (yc + step)) / PX_PER_MS;
+      const tB = now + lead + (base - yc) / PX_PER_MS;
+      if (tB < 0 || tA > durMs) continue;
+      const fromB = Math.max(0, Math.floor((Math.max(0, tA) / durMs) * buckets));
+      const toB = Math.min(buckets, Math.ceil((Math.min(durMs, tB) / durMs) * buckets) + 1);
+      if (toB <= fromB) continue;
+
+      let min = 0;
+      let max = 0;
+      for (let k = fromB; k < toB; k++) {
+        const lo = wf.data[k * 2];
+        const hi = wf.data[k * 2 + 1];
+        if (lo < min) min = lo;
+        if (hi > max) max = hi;
+      }
+      if (min === 0 && max === 0) continue;
+      const x0 = center - max * halfW;
+      const x1 = center - min * halfW;
+      ctx.fillRect(x0, yc, Math.max(1, x1 - x0), step);
     }
   };
 
@@ -174,8 +202,14 @@ const Playfield = forwardRef<
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [peaks, duration, lead, bodyH],
+    [waveform, duration, lead, bodyH],
   );
+
+  // 波形数据或高度变化时立刻重画一次（不然要等播放才刷新）
+  useEffect(() => {
+    drawWave(nowRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waveform, bodyH]);
 
   // ── 网格（按 BPM 分段，第一小节从第一个 BPM 标记开始）────────────────
   const { grid, bars } = useMemo(() => {
