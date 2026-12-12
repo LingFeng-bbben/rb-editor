@@ -923,7 +923,7 @@ button {
   position: absolute;
   width: 36px;
   height: 36px;
-  transform: translate(-50%, calc(-50% - 3px));
+  transform: translate(-50%, -50%);
   background-position: center;
   background-size: 100% 100%;
   background-repeat: no-repeat;
@@ -1080,7 +1080,7 @@ button {
   top: 100%;
   width: 36px;
   height: 28px;
-  transform: translate(-50%, -13px);
+  transform: translate(-50%, -10px);
   background: url("/assets/parts/red-hold-head.png") center / 100% 100% no-repeat;
   z-index: 3;
 }
