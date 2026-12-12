@@ -8,6 +8,8 @@ export type Command =
   | "export"
   | "undo"
   | "redo"
+  | "copy"
+  | "paste"
   | "song"
   | "cover"
   | "preview";
@@ -28,7 +30,9 @@ const MENUS: { label: string; items: { cmd: Command; label: string; hint?: strin
   {
     label: "编辑",
     items: [
-      { cmd: "undo", label: "撤销", hint: "Ctrl+Z" },
+      { cmd: "copy", label: "复制", hint: "Ctrl+C" },
+    { cmd: "paste", label: "粘贴到播放头", hint: "Ctrl+V" },
+    { cmd: "undo", label: "撤销", hint: "Ctrl+Z" },
     { cmd: "redo", label: "重做", hint: "Ctrl+Shift+Z" },
     { cmd: "song", label: "歌曲信息…" },
       { cmd: "cover", label: "设置封面…" },

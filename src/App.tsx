@@ -17,6 +17,7 @@ import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
+import { copyNotes, pasteNotes, type Clip } from "./clipboard";
 import {
   DIFFS,
   emptyChart,
@@ -188,6 +189,27 @@ export default function App() {
     if (h.past.length > 200) h.past.shift();
     h.future.length = 0;
   }, []);
+
+  const clipRef = useRef<Clip | null>(null);
+
+  const copySelection = useCallback(() => {
+    const clip = copyNotes(chartRef.current.notes, selectedRef.current, chartRef.current.links, chartRef.current.chains);
+    if (!clip) return;
+    clipRef.current = clip;
+  }, []);
+
+  const pasteClipboard = useCallback(() => {
+    const clip = clipRef.current;
+    if (!clip) return;
+    const base = Math.round(nowRef.current);
+    const stamp = Date.now().toString(36);
+    const out = pasteNotes(clip, base, (i) => `v${stamp}${i}`);
+    touch(`paste:${stamp}`);
+    setNotes((prev) => [...prev, ...out.notes]);
+    setLinks((prev) => [...prev, ...out.links]);
+    setChains((prev) => [...prev, ...out.chains.filter((g) => g.length >= 2)]);
+    setSelected(out.notes.map((n) => n.id));
+  }, [touch]);
 
   const selectNote = useCallback((id: string, additive: boolean) => {
     setSelected((prev) => toggleSelection(prev, id, additive));
@@ -546,6 +568,15 @@ export default function App() {
         shortcutsRef.current.redo();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyC") {
+        copySelection();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
+        e.preventDefault();
+        pasteClipboard();
+        return;
+      }
       if (e.code === "Delete" || e.code === "Backspace") {
         if (selectedRef.current.length) {
           e.preventDefault();
@@ -565,7 +596,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, pause, play, pushNow, deleteSelected, clearSelection]);
+  }, [playing, pause, play, pushNow, deleteSelected, clearSelection, copySelection, pasteClipboard]);
 
   /** 导入/换难度前先把播放停掉，否则旧的音频时钟会把 now 顶飞 */
   const stopPlayback = useCallback(() => {
@@ -803,6 +834,14 @@ export default function App() {
         resetProject();
         return;
       }
+      if (c === "copy") {
+        copySelection();
+        return;
+      }
+      if (c === "paste") {
+        pasteClipboard();
+        return;
+      }
       if (c === "undo") {
         undo();
         return;
@@ -814,7 +853,7 @@ export default function App() {
       if (c === "song" || c === "cover" || c === "preview" || c === "export") setDialog(c);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [undo, redo],
+    [undo, redo, copySelection, pasteClipboard],
   );
 
   const onAddChain = useCallback(

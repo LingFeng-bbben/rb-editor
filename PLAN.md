@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（除背景音乐制作 `bgm`、预览片段 `pre` 之外的功能全部实现）
-> 测试：`pnpm test`（13 个文件 / 79 个用例）
+> 测试：`pnpm test`（14 个文件 / 85 个用例）
 
 ---
 
@@ -33,7 +33,7 @@
 | 反射连线（跨侧、按时间定父级、预览跟手、右键删、悬停实线） | ✅ | — |
 | 选中 / Shift 多选 / Delete 批量删除 | ✅ | `src/selection.ts` |
 | 撤销 / 重做（按难度独立、拖动合并） | ✅ | `historyRef` |
-| 复制粘贴 | ⛔ 按约定暂不做 | — |
+| 复制 / 粘贴到播放头（连线和链一起复制） | ✅ | `src/clipboard.ts`，`Ctrl+C` / `Ctrl+V` |
 
 ## 3. 播放与视图
 
@@ -74,3 +74,4 @@
 | `src/rb/blowfish.test.ts` | 加解密互逆 + 真实条目字节一致 |
 | `src/rb/validate.test.ts` | 导出前校验规则 |
 | `src/rb/projFile.test.ts` | 工程版本迁移 |
+| `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移、slide 路径、连线/链重映射 |
