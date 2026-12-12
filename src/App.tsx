@@ -4,7 +4,7 @@ import Toolbar, { type Tool } from "./components/Toolbar";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
 import { CoverDialog, ExportDialog, PreviewDialog, SongInfoDialog } from "./components/Dialogs";
 import { NOTES, CHAINS, type MNote } from "./mock";
-import { NOW } from "./geometry";
+import { NOW, setZoom } from "./geometry";
 import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
@@ -46,6 +46,19 @@ export default function App() {
   const [duration, setDuration] = useState(0);
   const [waveform, setWaveform] = useState<Waveform | null>(null);
   const [spectrum, setSpectrum] = useState<BandAnalysis | null>(null);
+  const [zoom, setZoomState] = useState(1);
+  const [showGrid, setShowGrid] = useState(true);
+  const [showLinks, setShowLinks] = useState(true);
+  const [showJudge, setShowJudge] = useState(true);
+  const [hitSound, setHitSound] = useState(true);
+
+  useEffect(() => {
+    notesRef.current = notes;
+  }, [notes]);
+
+  useEffect(() => {
+    hitSoundRef.current = hitSound;
+  }, [hitSound]);
   const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>(MOCK_BPM);
   const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
 
@@ -56,6 +69,10 @@ export default function App() {
   const startAtRef = useRef(0);
   const offsetRef = useRef(0);
   const rafRef = useRef(0);
+  const notesRef = useRef<MNote[]>([]);
+  const prevNowRef = useRef(0);
+  const clickBufRef = useRef<AudioBuffer | null>(null);
+  const hitSoundRef = useRef(true);
   // 用 performance.now 的高精度时钟做滚动，DSP 时间只用来校准
   const smoothRef = useRef({ perf: 0, pos: 0 });
   const lastSyncRef = useRef(0);
@@ -84,6 +101,22 @@ export default function App() {
     return offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000;
   };
 
+  const click = useCallback((ctx: AudioContext) => {
+    if (!clickBufRef.current) {
+      const len = Math.floor(ctx.sampleRate * 0.035);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        d[i] = Math.sin((2 * Math.PI * 1200 * i) / ctx.sampleRate) * Math.exp(-i / (len * 0.22)) * 0.6;
+      }
+      clickBufRef.current = buf;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = clickBufRef.current;
+    src.connect(ctx.destination);
+    src.start();
+  }, []);
+
   const tick = useCallback(() => {
     const ctx = ctxRef.current;
     if (!ctx) return;
@@ -100,6 +133,19 @@ export default function App() {
       else pos += drift * 0.25;
     }
     sm.pos = pos;
+
+    // 判定线打击音
+    if (hitSoundRef.current && pos > prevNowRef.current && pos - prevNowRef.current < 400) {
+      let played = 0;
+      for (const n of notesRef.current) {
+        if (n.time > prevNowRef.current && n.time <= pos) {
+          click(ctx);
+          if (++played >= 6) break;
+        }
+      }
+    }
+    prevNowRef.current = pos;
+
     pushNow(pos);
     rafRef.current = requestAnimationFrame(tick);
   }, [pushNow]);
@@ -117,6 +163,7 @@ export default function App() {
     srcRef.current = src;
     startAtRef.current = ctx.currentTime;
     smoothRef.current = { perf: performance.now(), pos: offsetRef.current };
+    prevNowRef.current = offsetRef.current;
     lastSyncRef.current = performance.now();
     setPlaying(true);
     stopTicking();
@@ -154,11 +201,22 @@ export default function App() {
       if (e.code === "Space" && bufferRef.current) {
         e.preventDefault();
         playing ? pause() : void play();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyO") {
+        e.preventDefault();
+        fileRef.current?.click();
+        return;
+      }
+      if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
+        e.preventDefault();
+        const step = e.shiftKey ? 1000 : 200;
+        pushNow(nowRef.current + (e.code === "ArrowRight" ? step : -step));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, pause, play]);
+  }, [playing, pause, play, pushNow]);
 
   /** 导入/换难度前先把播放停掉，否则旧的音频时钟会把 now 顶飞 */
   const stopPlayback = useCallback(() => {
@@ -298,6 +356,8 @@ export default function App() {
     [],
   );
 
+  setZoom(zoom);
+
   return (
     <div className="app">
       <MenuBar
@@ -314,6 +374,16 @@ export default function App() {
           tool={tool}
           onTool={setTool}
           onReshuffle={reshuffle}
+          zoom={zoom}
+          onZoom={(dir) => setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)))}
+          showGrid={showGrid}
+          onShowGrid={setShowGrid}
+          showLinks={showLinks}
+          onShowLinks={setShowLinks}
+          showJudge={showJudge}
+          onShowJudge={setShowJudge}
+          hitSound={hitSound}
+          onHitSound={setHitSound}
         />
         <Playfield
           ref={playfieldRef}
@@ -325,6 +395,16 @@ export default function App() {
           links={links}
           waveform={waveform}
           spectrum={spectrum}
+          playing={playing}
+          nowMs={now}
+          onTogglePlay={() => (playing ? pause() : void play())}
+          onSeek={seek}
+          onZoom={(dir) => setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)))}
+          onScrollBy={(ms) => pushNow(nowRef.current + ms)}
+          showGrid={showGrid}
+          showLinks={showLinks}
+          showJudge={showJudge}
+          zoom={zoom}
           duration={duration}
           lead={CLIENT_LEAD_MS}
           endTime={chart ? Math.max(chart.endTime, duration) : NOW + 20000}
@@ -339,21 +419,6 @@ export default function App() {
         />
       </div>
 
-      <div className="transport">
-        <button className="transport__btn" onClick={() => (playing ? pause() : void play())}>
-          {playing ? "❚❚" : "▶"}
-        </button>
-        <span className="transport__time">{fmt(now)}</span>
-        <input
-          className="transport__seek"
-          type="range"
-          min={0}
-          max={Math.max(duration, 1)}
-          value={Math.min(now, duration || now)}
-          onChange={(e) => seek(Number(e.target.value))}
-        />
-        <span className="transport__time">{fmt(duration)}</span>
-      </div>
 
       <input
         ref={fileRef}

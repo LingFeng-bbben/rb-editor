@@ -22,12 +22,32 @@ function Toolbar({
   tool,
   onTool,
   onReshuffle,
+  zoom,
+  onZoom,
+  showGrid,
+  onShowGrid,
+  showLinks,
+  onShowLinks,
+  showJudge,
+  onShowJudge,
+  hitSound,
+  onHitSound,
 }: {
   quant: number;
   onQuant: (q: number) => void;
   tool: Tool;
   onTool: (t: Tool) => void;
   onReshuffle: () => void;
+  zoom: number;
+  onZoom: (dir: number) => void;
+  showGrid: boolean;
+  onShowGrid: (v: boolean) => void;
+  showLinks: boolean;
+  onShowLinks: (v: boolean) => void;
+  showJudge: boolean;
+  onShowJudge: (v: boolean) => void;
+  hitSound: boolean;
+  onHitSound: (v: boolean) => void;
 }) {
   const [random, setRandom] = useState(true);
   const [straight, setStraight] = useState(true);
@@ -129,17 +149,26 @@ function Toolbar({
 
       <section className="tb__section tb__section--last">
         <h3 className="tb__title">显示</h3>
-        <Check on label="小节线 / 量化线" />
-        <Check on label="反射虚线" />
-        <Check on label="判定线" />
+        <div onClick={() => onShowGrid(!showGrid)}>
+          <Check on={showGrid} label="小节线 / 量化线" />
+        </div>
+        <div onClick={() => onShowLinks(!showLinks)}>
+          <Check on={showLinks} label="反射虚线" />
+        </div>
+        <div onClick={() => onShowJudge(!showJudge)}>
+          <Check on={showJudge} label="判定线" />
+        </div>
+        <div onClick={() => onHitSound(!hitSound)}>
+          <Check on={hitSound} label="判定线打击音" />
+        </div>
       </section>
 
       <footer className="tb__foot">
         <span>缩放</span>
         <div className="zoom">
-          <button>−</button>
-          <b>100%</b>
-          <button>＋</button>
+          <button onClick={() => onZoom(-1)}>−</button>
+          <b>{Math.round(zoom * 100)}%</b>
+          <button onClick={() => onZoom(1)}>＋</button>
         </div>
       </footer>
     </aside>

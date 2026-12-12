@@ -42,10 +42,26 @@ export function topLaneX(side: Side, idx: number) {
   return base + (2 - idx) * TOP_LANE_W + TOP_LANE_W / 2;
 }
 
+/** 手动缩放：1 = 100%，滚轮/按钮改这里 */
+let zoom = 1;
+
+export function setZoom(z: number) {
+  zoom = Math.min(4, Math.max(0.25, z));
+}
+
+export function getZoom() {
+  return zoom;
+}
+
+/** 当前缩放下的 毫秒 → 像素 */
+export function pxPerMs() {
+  return (PX_PER_BEAT * zoom) / BEAT_MS;
+}
+
 export function yFor(time: number, judgeY: number, now = NOW) {
-  return judgeY - (time - now) * PX_PER_MS;
+  return judgeY - (time - now) * pxPerMs();
 }
 
 export function timeFor(y: number, judgeY: number, now = NOW) {
-  return now + (judgeY - y) / PX_PER_MS;
+  return now + (judgeY - y) / pxPerMs();
 }

@@ -1687,3 +1687,35 @@ svg .scroll-y {
 .gline--beat {
   background: rgba(160, 195, 235, 0.26);
 }
+
+
+/* 播放条：放在图例下面，占满整行 */
+.transport--bar {
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  flex: none;
+  width: 100%;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  padding: 8px 18px;
+  justify-content: center;
+  background: rgba(8, 12, 18, 0.92);
+}
+
+.transport--bar .transport__seek {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: none;
+}
+
+/* 显示开关 */
+.field.is-nogrid .field__grid,
+.field.is-nogrid .ruler-inner,
+.field.is-nolinks .links-wrap,
+.field.is-nojudge .judge {
+  display: none;
+}

@@ -7,7 +7,7 @@ import {
   JUDGE_GAP,
   MAIN_LANE_W,
   PAD,
-  PX_PER_MS,
+  pxPerMs,
   RULER_W,
   SIDE_W,
   TOP_GAP,
@@ -88,6 +88,16 @@ const Playfield = forwardRef<
     onAddBpm: (time: number, bpm: number) => void;
     onAddLink: (from: string, to: string) => void;
     onMakeSlide: (id: string, lane: number, time: number) => void;
+    playing: boolean;
+    nowMs: number;
+    onTogglePlay: () => void;
+    onSeek: (ms: number) => void;
+    onZoom: (dir: number) => void;
+    onScrollBy: (ms: number) => void;
+    showGrid: boolean;
+    showLinks: boolean;
+    showJudge: boolean;
+    zoom: number;
   }
 >(function Playfield(
   {
@@ -110,6 +120,16 @@ const Playfield = forwardRef<
     onAddBpm,
     onAddLink,
     onMakeSlide,
+    playing,
+    nowMs,
+    onTogglePlay,
+    onSeek,
+    onZoom,
+    onScrollBy,
+    showGrid,
+    showLinks,
+    showJudge,
+    zoom,
   },
   ref,
 ) {
@@ -171,8 +191,8 @@ const Playfield = forwardRef<
 
     for (let yc = 0; yc < H; yc += step) {
       // 该行覆盖的时间段（音频时间）
-      const tA = now + lead + (base - (yc + step)) / PX_PER_MS;
-      const tB = now + lead + (base - yc) / PX_PER_MS;
+      const tA = now + lead + (base - (yc + step)) / pxPerMs();
+      const tB = now + lead + (base - yc) / pxPerMs();
       if (tB < 0 || tA > durMs) continue;
       const fromB = Math.max(0, Math.floor((Math.max(0, tA) / durMs) * buckets));
       const toB = Math.min(buckets, Math.ceil((Math.min(durMs, tB) / durMs) * buckets) + 1);
@@ -213,7 +233,7 @@ const Playfield = forwardRef<
         nowRef.current = ms;
         const el = fieldRef.current;
         if (el) {
-          const ty = `translateY(${ms * PX_PER_MS}px)`;
+          const ty = `translateY(${ms * pxPerMs()}px)`;
           const layers = el.getElementsByClassName("scroll-y");
           for (let i = 0; i < layers.length; i++) (layers[i] as HTMLElement).style.transform = ty;
         }
@@ -227,6 +247,19 @@ const Playfield = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [waveform, spectrum, duration, lead, bodyH],
   );
+
+  // 滚轮：默认滚动谱面，Ctrl+滚轮缩放（必须非 passive 才能 preventDefault）
+  useEffect(() => {
+    const el = fieldRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) onZoom(e.deltaY > 0 ? -1 : 1);
+      else onScrollBy(e.deltaY * 6);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [onZoom, onScrollBy]);
 
   // 波形数据或高度变化时立刻重画一次（不然要等播放才刷新）
   useEffect(() => {
@@ -276,11 +309,11 @@ const Playfield = forwardRef<
       beatAt += (segEnd - segStart) / beatMs;
     }
     return { grid: g, bars: b };
-  }, [ready, quant, bpmEvents, endTime, duration, judgeY]);
+  }, [ready, quant, bpmEvents, endTime, duration, judgeY, zoom]);
 
   const bpmLines = useMemo(
     () => bpmEvents.map((ev) => ({ ...ev, y: yFor(ev.time, judgeY, 0) })),
-    [bpmEvents, judgeY],
+    [bpmEvents, judgeY, zoom],
   );
 
   const noteById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
@@ -316,7 +349,7 @@ const Playfield = forwardRef<
     return null;
   };
 
-  const yToTime = (y: number) => nowRef.current + (judgeY - y) / PX_PER_MS;
+  const yToTime = (y: number) => nowRef.current + (judgeY - y) / pxPerMs();
 
   // 当前 BPM（用于吸附）
   const currentBpm = bpmEvents[0]?.bpm || 150;
@@ -455,7 +488,7 @@ const Playfield = forwardRef<
   return (
     <div className="stage">
       <div
-        className={`field ${tool === "chain" ? "is-chaining" : ""}`}
+        className={`field${tool === "chain" ? " is-chaining" : ""}${showGrid ? "" : " is-nogrid"}${showLinks ? "" : " is-nolinks"}${showJudge ? "" : " is-nojudge"}`}
         ref={fieldRef}
         style={{ width: FIELD_W }}
         onMouseDown={onMouseDown}
@@ -570,6 +603,22 @@ const Playfield = forwardRef<
         <span className="lg lg--chain">chain</span>
         <span className="lg lg--bpm">BPM 变化</span>
         <span className="lg lg--link">反射连线</span>
+      </div>
+
+      <div className="transport transport--bar">
+        <button className="transport__btn" onClick={onTogglePlay}>
+          {playing ? "❚❚" : "▶"}
+        </button>
+        <span className="transport__time">{fmt(nowMs)}</span>
+        <input
+          className="transport__seek"
+          type="range"
+          min={0}
+          max={Math.max(duration, 1)}
+          value={Math.min(nowMs, duration || nowMs)}
+          onChange={(e) => onSeek(Number(e.target.value))}
+        />
+        <span className="transport__time">{fmt(duration)}</span>
       </div>
     </div>
   );
