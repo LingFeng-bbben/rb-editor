@@ -329,6 +329,11 @@ const Playfield = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, bodyH]);
 
+  // 延迟变化：波形要立刻跟着挪（暂停时也要刷新，不能等播放）
+  useEffect(() => {
+    drawWaveRef.current(nowRef.current);
+  }, [delay]);
+
   // 波形数据变化时立刻重画一次（不然要等播放才刷新）
   useEffect(() => {
     drawWaveRef.current(nowRef.current);
