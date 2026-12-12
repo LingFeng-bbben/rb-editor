@@ -123,7 +123,7 @@ export default function App() {
     offset: number;
     next: number;
     timer: number;
-    order: MNote[];
+    order: number[];
     voices: Set<AudioBufferSourceNode>;
   } | null>(null);
 
@@ -145,8 +145,17 @@ export default function App() {
 
   const startScheduler = (ctx: AudioContext, offsetMs: number, startedAt: number) => {
     stopScheduler();
-    const order = [...notesRef.current].sort((a, b) => a.time - b.time);
-    let i = order.findIndex((n) => n.time >= offsetMs);
+    // 正解音事件：每个音符一次，slide 的每个节点（含末端）各一次
+    const times: number[] = [];
+    for (const n of notesRef.current) {
+      times.push(n.time);
+      if (n.slidePath) {
+        for (let k = 1; k < n.slidePath.length; k++) times.push(n.slidePath[k].time);
+      }
+    }
+    times.sort((a, b) => a - b);
+    const order = times;
+    let i = order.findIndex((t) => t >= offsetMs);
     if (i < 0) i = order.length;
     const s = {
       started: startedAt,
@@ -165,8 +174,8 @@ export default function App() {
       const now = ctx.currentTime;
       const buf = ensureClick(ctx);
       while (s.next < s.order.length) {
-        const n = s.order[s.next];
-        const when = s.started + (n.time - s.offset) / 1000;
+        const t = s.order[s.next];
+        const when = s.started + (t - s.offset) / 1000;
         if (when > now + AHEAD) break;
         if (when >= now - LATE) {
           const src = ctx.createBufferSource();
