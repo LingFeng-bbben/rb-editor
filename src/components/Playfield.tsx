@@ -91,6 +91,9 @@ const Playfield = forwardRef<
     onMakeSlide: (id: string, lane: number, time: number) => void;
     playing: boolean;
     onTogglePlay: () => void;
+  /** 谱面延迟（ms），正值 = 谱面相对音频推后 */
+  delay: number;
+  onDelayChange: (v: number) => void;
     onSeek: (ms: number) => void;
     onZoom: (dir: number) => void;
     onScrollBy: (ms: number) => void;
@@ -122,6 +125,8 @@ const Playfield = forwardRef<
     onMakeSlide,
     playing,
     onTogglePlay,
+  delay,
+  onDelayChange,
     onSeek,
     onZoom,
     onScrollBy,
@@ -234,8 +239,8 @@ const Playfield = forwardRef<
     const base = H - JUDGE_GAP;
 
     // 画布上下边界对应的桶（上方时间更大）
-    const bTop = ((now + lead + base / px) / durMs) * buckets;
-    const bBot = ((now + lead + (base - H) / px) / durMs) * buckets;
+    const bTop = ((now + lead + delay + base / px) / durMs) * buckets;
+    const bBot = ((now + lead + delay + (base - H) / px) / durMs) * buckets;
     const span = bTop - bBot;
     if (!(span > 0)) return;
 
@@ -657,6 +662,16 @@ const Playfield = forwardRef<
           onChange={(e) => onSeek(Number(e.target.value))}
         />
         <span className="transport__time">{fmt(duration)}</span>
+        <label className="transport__delay" title="谱面相对音频的偏移，只是编辑器设置，不会写进谱面">
+          延迟
+          <input
+            type="number"
+            step={10}
+            value={delay}
+            onChange={(e) => onDelayChange(Number(e.target.value))}
+          />
+          ms
+        </label>
       </div>
     </div>
   );

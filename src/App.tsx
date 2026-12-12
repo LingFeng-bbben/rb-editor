@@ -49,6 +49,13 @@ export default function App() {
   const [showGrid, setShowGrid] = useState(true);
   const [showLinks, setShowLinks] = useState(true);
   const [showJudge, setShowJudge] = useState(true);
+  // 谱面延迟（编辑器设置，不写进谱面）：正值 = 谱面相对音频推后
+  const [delay, setDelay] = useState(() => {
+    const v = Number(localStorage.getItem("rb-editor.delay") ?? 0);
+    return Number.isFinite(v) ? Math.max(-5000, Math.min(5000, Math.round(v))) : 0;
+  });
+  const delayRef = useRef(delay);
+  delayRef.current = delay;
   const [hitSound, setHitSound] = useState(true);
 
   useEffect(() => {
@@ -224,7 +231,7 @@ export default function App() {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
-    const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS) / 1000, buf.duration);
+    const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS + delayRef.current) / 1000, buf.duration);
     // BGM 和正解音都按同一个 AudioContext 时间点排程，做到采样级对齐
     const started = ctx.currentTime + 0.02;
     src.start(started, offset);
@@ -262,7 +269,7 @@ export default function App() {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
-    const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS) / 1000, buf.duration);
+    const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS + delayRef.current) / 1000, buf.duration);
     const started = ctx.currentTime + 0.02;
     src.start(started, offset);
     srcRef.current = src;
@@ -459,6 +466,25 @@ export default function App() {
 
   setZoom(zoom);
 
+  // 谱面延迟：只是编辑器设置，不写进谱面；播放中改动会重新对齐音频
+  const changeDelay = useCallback(
+    (v: number) => {
+      const next = Math.max(-5000, Math.min(5000, Math.round(Number.isFinite(v) ? v : 0)));
+      setDelay(next);
+      try {
+        localStorage.setItem("rb-editor.delay", String(next));
+      } catch {
+        /* 隐私模式忽略 */
+      }
+      if (!playingRef.current) return;
+      window.clearTimeout(resyncTimerRef.current);
+      resyncTimerRef.current = window.setTimeout(() => {
+        if (playingRef.current) void resync();
+      }, 160);
+    },
+    [resync],
+  );
+
   const togglePlay = useCallback(() => {
     if (playingRef.current) pause();
     else void play();
@@ -529,6 +555,8 @@ export default function App() {
           spectrum={spectrum}
           playing={playing}
           onTogglePlay={togglePlay}
+          delay={delay}
+          onDelayChange={changeDelay}
           onSeek={seek}
           onZoom={zoomStep}
           onScrollBy={scrollBy}
