@@ -75,13 +75,12 @@ const Playfield = forwardRef<
     links: { from: string; to: string }[];
     peaks: number[];
     duration: number;
-    lead: number;
     endTime: number;
     onAddChain: (group: string[]) => void;
     onRemoveChain: (index: number) => void;
   }
 >(function Playfield(
-  { quant, notes, chains, tool, bpmEvents, links, peaks, duration, lead, endTime, onAddChain, onRemoveChain },
+  { quant, notes, chains, tool, bpmEvents, links, peaks, duration, endTime, onAddChain, onRemoveChain },
   ref,
 ) {
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -121,9 +120,9 @@ const Playfield = forwardRef<
     const base = H - JUDGE_GAP;
     ctx.fillStyle = "rgba(150, 200, 240, 0.55)";
     for (let yc = 0; yc < H; yc += 4) {
-      const t = now + lead + (base - yc) / PX_PER_MS;
-      if (t < 0 || t > duration + lead) continue;
-      const idx = Math.round((t / (duration + lead)) * (peaks.length - 1));
+      const t = now + ((base - yc) / PX_PER_MS);
+      if (t < 0 || t > duration) continue;
+      const idx = Math.round((t / duration) * (peaks.length - 1));
       const p = Math.min(1, Math.pow(peaks[idx] ?? 0, 0.8));
       const w = 2 + p * (GUTTER_W - 16);
       ctx.fillRect((GUTTER_W - w) / 2, yc, w, 2);
@@ -149,7 +148,7 @@ const Playfield = forwardRef<
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [peaks, duration, lead, bodyH],
+    [peaks, duration, bodyH],
   );
 
   // ── 网格（按 BPM 分段，第一小节从第一个 BPM 标记开始）────────────────

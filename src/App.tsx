@@ -48,7 +48,6 @@ export default function App() {
   const startAtRef = useRef(0);
   const offsetRef = useRef(0);
   const rafRef = useRef(0);
-  const leadRef = useRef(0);
 
   const stopTicking = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -83,7 +82,7 @@ export default function App() {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
-    const offset = Math.min((offsetRef.current + leadRef.current) / 1000, buf.duration);
+    const offset = Math.min(offsetRef.current / 1000, buf.duration);
     src.start(0, offset);
     srcRef.current = src;
     startAtRef.current = ctx.currentTime;
@@ -183,23 +182,7 @@ export default function App() {
         const data = p.bgm.slice().buffer;
         const buf = await ctx.decodeAudioData(data);
         bufferRef.current = buf;
-
-        // 这些 .rb 的 bgm 前面常带 2~3 秒静音，谱面的 0 秒是对着“音乐起点”的
-        const chAll = buf.getChannelData(0);
-        const sr = buf.sampleRate;
-        const win = Math.max(1, Math.floor(sr * 0.01));
-        let firstSound = 0;
-        for (let i = 0; i + win < chAll.length; i += win) {
-          let peak = 0;
-          for (let j = 0; j < win; j += 4) peak = Math.max(peak, Math.abs(chAll[i + j]));
-          if (peak > 0.02) {
-            firstSound = i / sr;
-            break;
-          }
-        }
-        const lead = firstSound > 0.3 ? firstSound : 0;
-        leadRef.current = lead * 1000;
-        setDuration(Math.max(0, buf.duration * 1000 - lead * 1000));
+        setDuration(buf.duration * 1000);
         const ch = buf.getChannelData(0);
         const bins = 900;
         const step = Math.floor(ch.length / bins) || 1;
@@ -274,7 +257,6 @@ export default function App() {
           links={chart ? chartLinks(chart) : []}
           peaks={peaks}
           duration={duration}
-          lead={leadRef.current}
           endTime={chart ? Math.max(chart.endTime, duration) : NOW + 20000}
           onAddChain={onAddChain}
           onRemoveChain={onRemoveChain}
