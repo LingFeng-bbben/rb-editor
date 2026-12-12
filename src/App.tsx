@@ -9,7 +9,17 @@ import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
 import type { RbChart } from "./rb/rbff";
+import { exportPackage } from "./rb/exportRb";
+import { saveProjectFile, loadProjectFile } from "./rb/projFile";
+import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
+import {
+  DIFFS,
+  emptyChart,
+  cloneChart,
+  type ChartData,
+  type ProjectMeta,
+} from "./project";
 
 type DialogKind = "song" | "cover" | "preview" | "export" | null;
 
@@ -22,6 +32,15 @@ const MOCK_BPM = [
   { time: 0, bpm: 175 },
   { time: NOW + 8.5 * (60000 / 175), bpm: 160 },
 ];
+
+function downloadBytes(bytes: Uint8Array, name: string) {
+  const blob = new Blob([bytes as unknown as BlobPart], { type: "application/octet-stream" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
 
 function fmt(ms: number) {
   const m = Math.floor(ms / 60000);
@@ -70,7 +89,78 @@ export default function App() {
   const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>(MOCK_BPM);
   const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
 
+  // ── 三难度独立谱面：当前编辑的四份数据 + 另外两个难度的存档 ──
+  const chartsRef = useRef<Record<Difficulty, ChartData>>({
+    Basic: emptyChart(),
+    Medium: emptyChart(),
+    Hard: emptyChart(),
+  });
+  const chartRef = useRef<ChartData>({ notes, chains, bpmEvents, links, version: 14, flyTime: 2400 });
+  chartRef.current = {
+    notes,
+    chains,
+    bpmEvents,
+    links,
+    version: chartRef.current.version,
+    flyTime: chartRef.current.flyTime,
+  };
+  const difficultyRef = useRef<Difficulty>(difficulty);
+  difficultyRef.current = difficulty;
+
+  // 撤销 / 重做：按难度各自一份快照栈
+  const historyRef = useRef<Record<Difficulty, { past: ChartData[]; future: ChartData[] }>>({
+    Basic: { past: [], future: [] },
+    Medium: { past: [], future: [] },
+    Hard: { past: [], future: [] },
+  });
+  const lastTouchRef = useRef({ key: "", at: 0 });
+
+  const loadChart = useCallback((c: ChartData) => {
+    setNotes(c.notes);
+    setChains(c.chains);
+    setBpmEvents(c.bpmEvents);
+    setLinks(c.links);
+    chartRef.current = { ...chartRef.current, ...c };
+  }, []);
+
+  /** 记录一次可撤销的修改；同一个 key 的连续修改（拖动）合并成一步 */
+  const touch = useCallback((key: string, force = true) => {
+    const now = performance.now();
+    const h = historyRef.current[difficultyRef.current];
+    if (!force && lastTouchRef.current.key === key && now - lastTouchRef.current.at < 700) {
+      lastTouchRef.current.at = now;
+      return;
+    }
+    lastTouchRef.current = { key, at: now };
+    h.past.push(cloneChart(chartRef.current));
+    if (h.past.length > 200) h.past.shift();
+    h.future.length = 0;
+  }, []);
+
+  const undo = useCallback(() => {
+    const h = historyRef.current[difficultyRef.current];
+    const prev = h.past.pop();
+    if (!prev) return;
+    h.future.push(cloneChart(chartRef.current));
+    loadChart(prev);
+  }, [loadChart]);
+
+  const redo = useCallback(() => {
+    const h = historyRef.current[difficultyRef.current];
+    const next = h.future.pop();
+    if (!next) return;
+    h.past.push(cloneChart(chartRef.current));
+    loadChart(next);
+  }, [loadChart]);
+
   const fileRef = useRef<HTMLInputElement>(null);
+  const shortcutsRef = useRef({
+    undo: () => {},
+    redo: () => {},
+    save: () => {},
+    openExport: () => {},
+    reset: () => {},
+  });
   const ctxRef = useRef<AudioContext | null>(null);
   const bufferRef = useRef<AudioBuffer | null>(null);
   const srcRef = useRef<AudioBufferSourceNode | null>(null);
@@ -84,6 +174,44 @@ export default function App() {
   // 用 performance.now 的高精度时钟做滚动，DSP 时间只用来校准
   const smoothRef = useRef({ perf: 0, pos: 0 });
   const lastSyncRef = useRef(0);
+
+  // 工程元数据（info / 封面）与音频原始字节
+  const [meta, setMeta] = useState<ProjectMeta>({ info: {}, cover: null, coverUrl: null });
+  const metaRef = useRef(meta);
+  metaRef.current = meta;
+  const audioBytesRef = useRef<Uint8Array | null>(null);
+  const audioNameRef = useRef<string>("bgm.m4a");
+  const projRef = useRef<HTMLInputElement>(null);
+  const pkgRef = useRef<RbPackage | null>(null);
+  pkgRef.current = pkg;
+  const durationRef = useRef(0);
+  durationRef.current = duration;
+
+  /** 把音频字节解码成播放 buffer + 波形 + 频谱着色 */
+  const applyAudio = useCallback(async (bytes: Uint8Array | null) => {
+    if (!bytes) {
+      bufferRef.current = null;
+      setWaveform(null);
+      setDuration(0);
+      return;
+    }
+    const ctx = (ctxRef.current ??= new AudioContext());
+    const data = bytes.slice().buffer;
+    const buf = await ctx.decodeAudioData(data);
+    bufferRef.current = buf;
+    setDuration(Math.max(0, buf.duration * 1000 - CLIENT_LEAD_MS));
+    setWaveform(buildWaveform(buf));
+
+    const samples = new Float32Array(buf.getChannelData(0));
+    const worker = new Worker(new URL("./workers/spectrum.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    worker.onmessage = (ev: MessageEvent<BandAnalysis>) => {
+      setSpectrum(ev.data);
+      worker.terminate();
+    };
+    worker.postMessage({ samples, sampleRate: buf.sampleRate }, [samples.buffer]);
+  }, []);
 
   const stopTicking = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -312,6 +440,32 @@ export default function App() {
         fileRef.current?.click();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") {
+        e.preventDefault();
+        shortcutsRef.current.save();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyE") {
+        e.preventDefault();
+        shortcutsRef.current.openExport();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyN") {
+        e.preventDefault();
+        shortcutsRef.current.reset();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
+        e.preventDefault();
+        if (e.shiftKey) shortcutsRef.current.redo();
+        else shortcutsRef.current.undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyY") {
+        e.preventDefault();
+        shortcutsRef.current.redo();
+        return;
+      }
       if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
         e.preventDefault();
         const step = e.shiftKey ? 1000 : 200;
@@ -337,24 +491,57 @@ export default function App() {
     stopTicking();
   }, []);
 
-  const applyChart = useCallback((p: RbPackage, diff: Difficulty) => {
-    const c = p.charts[diff] ?? p.charts.Hard ?? p.charts.Medium ?? p.charts.Basic;
-    if (!c) return;
-    stopPlayback();
-    setChart(c);
-    setNotes(chartToNotes(c, randSeed));
-    setChains(chartChains(c));
-    setBpmEvents([
-      { time: 0, bpm: c.bpm },
-      ...c.bpms.filter((b) => b.time > 0 && b.bpm > 0),
-    ]);
-    setLinks(chartLinks(c));
-    pushNow(0);
-  }, [stopPlayback, randSeed]);
+  /** 把某个难度从存档里读进编辑区 */
+  const openDifficulty = useCallback(
+    (d: Difficulty) => {
+      const c = chartsRef.current[d];
+      loadChart(c);
+      setChart(pkg?.charts[d] ?? pkg?.charts.Hard ?? pkg?.charts.Medium ?? pkg?.charts.Basic ?? null);
+      difficultyRef.current = d;
+      setDifficulty(d);
+    },
+    [loadChart, pkg],
+  );
 
-  useEffect(() => {
-    if (pkg) applyChart(pkg, difficulty);
-  }, [difficulty, pkg, applyChart]);
+  /** 切换难度：先存当前，再读目标 */
+  const switchDifficulty = useCallback(
+    (d: Difficulty) => {
+      if (d === difficultyRef.current) return;
+      chartsRef.current[difficultyRef.current] = cloneChart(chartRef.current);
+      openDifficulty(d);
+    },
+    [openDifficulty],
+  );
+
+  /** 导入 / 新建：把整个包展开成三份独立谱面 */
+  const loadPackage = useCallback(
+    (p: RbPackage, d: Difficulty) => {
+      stopPlayback();
+      for (const diff of DIFFS) {
+        const c = p.charts[diff];
+        if (!c) {
+          chartsRef.current[diff] = emptyChart();
+          continue;
+        }
+        chartsRef.current[diff] = {
+          notes: chartToNotes(c, randSeed),
+          chains: chartChains(c),
+          bpmEvents: [{ time: 0, bpm: c.bpm }, ...c.bpms.filter((b) => b.time > 0 && b.bpm > 0)],
+          links: chartLinks(c),
+          version: c.version,
+          flyTime: c.notes[0]?.flyTime || 2400,
+        };
+      }
+      historyRef.current = {
+        Basic: { past: [], future: [] },
+        Medium: { past: [], future: [] },
+        Hard: { past: [], future: [] },
+      };
+      openDifficulty(d);
+      pushNow(0);
+    },
+    [openDifficulty, pushNow, randSeed, stopPlayback],
+  );
 
   // dev: ?rb=/samples/test.rb loads a chart directly from URL
   useEffect(() => {
@@ -377,33 +564,106 @@ export default function App() {
         return;
       }
       setPkg(p);
-      applyChart(p, difficulty);
-
-      if (p.bgm) {
-        const ctx = (ctxRef.current ??= new AudioContext());
-        const data = p.bgm.slice().buffer;
-        const buf = await ctx.decodeAudioData(data);
-        bufferRef.current = buf;
-        setDuration(Math.max(0, buf.duration * 1000 - CLIENT_LEAD_MS));
-        setWaveform(buildWaveform(buf));
-
-        // 三频段取色放到 Worker 里算，别卡住界面
-        const samples = new Float32Array(buf.getChannelData(0));
-        const worker = new Worker(new URL("./workers/spectrum.worker.ts", import.meta.url), {
-          type: "module",
-        });
-        worker.onmessage = (ev: MessageEvent<BandAnalysis>) => {
-          setSpectrum(ev.data);
-          worker.terminate();
-        };
-        worker.postMessage({ samples, sampleRate: buf.sampleRate }, [samples.buffer]);
-
-      }
+      setMeta({
+        info: p.info,
+        cover: p.cover ?? null,
+        coverUrl: p.cover ? URL.createObjectURL(new Blob([p.cover as unknown as BlobPart])) : null,
+      });
+      audioBytesRef.current = p.bgm ?? null;
+      loadPackage(p, difficultyRef.current);
+      await applyAudio(p.bgm ?? null);
     } catch (err) {
       console.error(err);
       alert(`导入失败：${(err as Error).message}`);
     }
   };
+
+  /** 把三难度数据（含当前编辑区）收齐 */
+  const collectCharts = useCallback(() => {
+    const out = {} as Record<Difficulty, ChartData>;
+    for (const d of DIFFS) {
+      out[d] = d === difficultyRef.current ? cloneChart(chartRef.current) : chartsRef.current[d];
+    }
+    return out;
+  }, []);
+
+  const songName = () => {
+    const title = metaRef.current.info.title || "未命名";
+    const id = metaRef.current.info.id ?? 0;
+    return `${id}_${title}`.replace(/[\\/:*?"<>|]/g, "_");
+  };
+
+  const saveProjectNow = useCallback(() => {
+    const bytes = saveProjectFile(
+      metaRef.current,
+      collectCharts(),
+      audioBytesRef.current,
+      audioNameRef.current,
+    );
+    downloadBytes(bytes, `${songName()}.rbproj`);
+  }, [collectCharts]);
+
+  const resetProject = useCallback(() => {
+    stopPlayback();
+    setPkg(null);
+    setChart(null);
+    setMeta({ info: {}, cover: null, coverUrl: null });
+    audioBytesRef.current = null;
+    for (const d of DIFFS) chartsRef.current[d] = emptyChart();
+    historyRef.current = {
+      Basic: { past: [], future: [] },
+      Medium: { past: [], future: [] },
+      Hard: { past: [], future: [] },
+    };
+    loadChart(chartsRef.current[difficultyRef.current]);
+    setWaveform(null);
+    setSpectrum(null);
+    setDuration(0);
+    bufferRef.current = null;
+    pushNow(0);
+  }, [loadChart, pushNow, stopPlayback]);
+
+  const openProjectFile = async (file: File) => {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const proj = loadProjectFile(bytes);
+      stopPlayback();
+      setPkg(null);
+      setChart(null);
+      setMeta(proj.meta);
+      audioBytesRef.current = proj.audio;
+      audioNameRef.current = proj.audioName ?? "bgm.m4a";
+      for (const d of DIFFS) chartsRef.current[d] = proj.charts[d];
+      historyRef.current = {
+        Basic: { past: [], future: [] },
+        Medium: { past: [], future: [] },
+        Hard: { past: [], future: [] },
+      };
+      openDifficulty(difficultyRef.current);
+      pushNow(0);
+      await applyAudio(proj.audio);
+    } catch (err) {
+      console.error(err);
+      alert(`打开工程失败：${(err as Error).message}`);
+    }
+  };
+
+  const doExport = useCallback(() => {
+    const p = pkgRef.current;
+    if (!p) {
+      alert("导出需要先导入一个官方 .rb 包（复用它的音频、封面和条目）");
+      return;
+    }
+    const key = p.keyName === "K1" ? K1 : K2;
+    const bytes = exportPackage({
+      pkg: p,
+      meta: metaRef.current,
+      charts: collectCharts(),
+      key,
+      durationMs: durationRef.current,
+    });
+    downloadBytes(bytes, `${songName()}.rb`);
+  }, [collectCharts]);
 
   /** 重新随机轨道 */
   const reshuffle = useCallback(() => {
@@ -412,53 +672,103 @@ export default function App() {
     if (chart) setNotes(chartToNotes(chart, next));
   }, [chart, randSeed]);
 
-  const onCommand = useCallback((c: Command) => {
-    if (c === "import") {
-      fileRef.current?.click();
-      return;
-    }
-    if (c === "song" || c === "cover" || c === "preview" || c === "export") setDialog(c);
-  }, []);
+  const onCommand = useCallback(
+    (c: Command) => {
+      if (c === "import") {
+        fileRef.current?.click();
+        return;
+      }
+      if (c === "open") {
+        projRef.current?.click();
+        return;
+      }
+      if (c === "save") {
+        saveProjectNow();
+        return;
+      }
+      if (c === "new") {
+        resetProject();
+        return;
+      }
+      if (c === "undo") {
+        undo();
+        return;
+      }
+      if (c === "redo") {
+        redo();
+        return;
+      }
+      if (c === "song" || c === "cover" || c === "preview" || c === "export") setDialog(c);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [undo, redo],
+  );
 
-  const onAddChain = useCallback((group: string[]) => setChains((prev) => [...prev, group]), []);
+  const onAddChain = useCallback(
+    (group: string[]) => {
+      touch(`chain:${group.join(",")}`);
+      setChains((prev) => [...prev, group]);
+    },
+    [touch],
+  );
   const onRemoveChain = useCallback(
-    (index: number) => setChains((prev) => prev.filter((_, i) => i !== index)),
-    [],
+    (index: number) => {
+      touch(`rmchain:${index}`);
+      setChains((prev) => prev.filter((_, i) => i !== index));
+    },
+    [touch],
   );
 
   // ── 编辑操作 ──────────────────────────────────────
-  const addNote = useCallback((n: MNote) => setNotes((prev) => [...prev, n]), []);
+  const addNote = useCallback(
+    (n: MNote) => {
+      touch(`add:${n.id}`);
+      setNotes((prev) => [...prev, n]);
+    },
+    [touch],
+  );
   const updateNote = useCallback(
-    (id: string, patch: Partial<MNote>) =>
-      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n))),
-    [],
+    (id: string, patch: Partial<MNote>) => {
+      touch(`upd:${id}`, false); // 拖动时合并成一步
+      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+    },
+    [touch],
   );
   const removeNote = useCallback((id: string) => {
+    touch(`rm:${id}`);
     setNotes((prev) => prev.filter((n) => n.id !== id));
     setLinks((prev) => prev.filter((l) => l.from !== id && l.to !== id));
     setChains((prev) => prev.map((g) => g.filter((x) => x !== id)).filter((g) => g.length >= 2));
-  }, []);
+  }, [touch]);
   const addBpm = useCallback(
-    (time: number, value: number) =>
+    (time: number, value: number) => {
+      touch(`bpm:${time}`);
       setBpmEvents((prev) =>
         [...prev.filter((b) => Math.abs(b.time - time) > 1), { time, bpm: value }].sort(
           (a, b) => a.time - b.time,
         ),
-      ),
-    [],
+      );
+    },
+    [touch],
   );
   const addLink = useCallback(
-    (from: string, to: string) =>
+    (from: string, to: string) => {
+      touch(`link:${from}:${to}`);
       setLinks((prev) =>
         prev.some((l) => l.from === from && l.to === to) ? prev : [...prev, { from, to }],
-      ),
-    [],
+      );
+    },
+    [touch],
   );
   /** 删除指定连线（键为 "from-to"） */
-  const removeLinks = useCallback((keys: string[]) => {
-    if (!keys.length) return;
-    setLinks((prev) => prev.filter((l) => !keys.includes(`${l.from}-${l.to}`)));
-  }, []);
+  const removeLinks = useCallback(
+    (keys: string[]) => {
+      if (!keys.length) return;
+      touch(`rmlink:${keys.join(",")}`);
+      setLinks((prev) => prev.filter((l) => !keys.includes(`${l.from}-${l.to}`)));
+    },
+    [touch],
+  );
 
   const makeSlide = useCallback(
     (id: string, lane: number, time: number) =>
@@ -527,13 +837,21 @@ export default function App() {
     return () => window.removeEventListener("contextmenu", block);
   }, []);
 
+  shortcutsRef.current = {
+    undo,
+    redo,
+    save: saveProjectNow,
+    openExport: () => setDialog("export"),
+    reset: resetProject,
+  };
+
   return (
     <div className="app">
       <MenuBar
         onCommand={onCommand}
         difficulty={difficulty}
-        onDifficulty={setDifficulty}
-        songTitle={pkg?.info.title}
+        onDifficulty={switchDifficulty}
+        songTitle={meta.info.title}
       />
 
       <div className="work">
@@ -597,10 +915,54 @@ export default function App() {
         }}
       />
 
-      {dialog === "song" && <SongInfoDialog onClose={() => setDialog(null)} />}
-      {dialog === "cover" && <CoverDialog onClose={() => setDialog(null)} />}
+      <input
+        ref={projRef}
+        type="file"
+        accept=".rbproj,application/zip"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void openProjectFile(f);
+          e.target.value = "";
+        }}
+      />
+
+      {dialog === "song" && (
+        <SongInfoDialog
+          info={meta.info}
+          duration={duration}
+          onClose={() => setDialog(null)}
+          onSave={(info) => {
+            setMeta((m) => ({ ...m, info }));
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "cover" && (
+        <CoverDialog
+          current={meta.coverUrl}
+          onClose={() => setDialog(null)}
+          onPick={(bytes) => {
+            setMeta((m) => ({
+              ...m,
+              cover: bytes,
+              coverUrl: bytes ? URL.createObjectURL(new Blob([bytes as unknown as BlobPart])) : null,
+            }));
+            setDialog(null);
+          }}
+        />
+      )}
       {dialog === "preview" && <PreviewDialog onClose={() => setDialog(null)} />}
-      {dialog === "export" && <ExportDialog onClose={() => setDialog(null)} />}
+      {dialog === "export" && (
+        <ExportDialog
+          songName={songName()}
+          onClose={() => setDialog(null)}
+          onExport={() => {
+            doExport();
+            setDialog(null);
+          }}
+        />
+      )}
     </div>
   );
 }

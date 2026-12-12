@@ -1,6 +1,16 @@
 import { memo, useEffect, useRef, useState } from "react";
 
-export type Command = "new" | "import" | "save" | "export" | "song" | "cover" | "preview";
+export type Command =
+  | "new"
+  | "import"
+  | "open"
+  | "save"
+  | "export"
+  | "undo"
+  | "redo"
+  | "song"
+  | "cover"
+  | "preview";
 
 export type Difficulty = "Basic" | "Medium" | "Hard";
 
@@ -10,6 +20,7 @@ const MENUS: { label: string; items: { cmd: Command; label: string; hint?: strin
     items: [
       { cmd: "new", label: "新建工程", hint: "Ctrl+N" },
       { cmd: "import", label: "导入 .rb 谱面…", hint: "Ctrl+O" },
+    { cmd: "open", label: "打开工程…", hint: "Ctrl+Shift+O" },
       { cmd: "save", label: "保存工程", hint: "Ctrl+S" },
       { cmd: "export", label: "导出 .rb 谱面…", hint: "Ctrl+E" },
     ],
@@ -17,7 +28,9 @@ const MENUS: { label: string; items: { cmd: Command; label: string; hint?: strin
   {
     label: "编辑",
     items: [
-      { cmd: "song", label: "歌曲信息…" },
+      { cmd: "undo", label: "撤销", hint: "Ctrl+Z" },
+    { cmd: "redo", label: "重做", hint: "Ctrl+Shift+Z" },
+    { cmd: "song", label: "歌曲信息…" },
       { cmd: "cover", label: "设置封面…" },
       { cmd: "preview", label: "设置预览时段…" },
     ],

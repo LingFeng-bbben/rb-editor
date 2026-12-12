@@ -22,6 +22,8 @@ export interface RbPackage {
   charts: { Basic?: RbChart; Medium?: RbChart; Hard?: RbChart };
   keyName: string;
   bgm: Uint8Array | null;
+  /** 原始（仍加密）的 zip 条目，导出时原样复用 */
+  raw: Record<string, Uint8Array>;
   cover: Uint8Array | null;
   entryNames: string[];
 }
@@ -120,6 +122,7 @@ export function loadRbPackage(file: File): Promise<RbPackage> {
       bgm: entries.bgm ?? null,
       cover: entries.artwork ?? null,
       entryNames: names.sort(),
+      raw,
     };
   });
 }

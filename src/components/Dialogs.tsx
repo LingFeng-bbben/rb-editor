@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import type { RbInfo } from "../rb/package";
 
 export function Modal({
   title,
@@ -46,7 +47,40 @@ function Row({ label, value, wide }: { label: string; value: string; wide?: bool
   );
 }
 
-export function SongInfoDialog({ onClose }: { onClose: () => void }) {
+export function SongInfoDialog({
+  info,
+  duration,
+  onClose,
+  onSave,
+}: {
+  info: Partial<RbInfo>;
+  duration: number;
+  onClose: () => void;
+  onSave: (info: Partial<RbInfo>) => void;
+}) {
+  const [v, setV] = useState<Partial<RbInfo>>(() => ({ ...info }));
+  const set = (patch: Partial<RbInfo>) => setV((prev) => ({ ...prev, ...patch }));
+  const setLevel = (k: "basic" | "medium" | "hard", n: number) =>
+    setV((prev) => ({ ...prev, levels: { ...(prev.levels ?? { basic: 0, medium: 0, hard: 0 }), [k]: n } }));
+
+  const field = (label: string, value: string, onChange: (s: string) => void, wide = false) => (
+    <label className={`frow ${wide ? "frow--wide" : ""}`}>
+      <span className="flabel">{label}</span>
+      <input className="finput" value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+  const num = (label: string, value: number | undefined, onChange: (n: number) => void) => (
+    <label className="frow">
+      <span className="flabel">{label}</span>
+      <input
+        className="finput"
+        type="number"
+        value={value ?? 0}
+        onChange={(e) => onChange(Number(e.target.value) || 0)}
+      />
+    </label>
+  );
+
   return (
     <Modal
       title="歌曲信息"
@@ -56,65 +90,109 @@ export function SongInfoDialog({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <span className="dialog__note">曲名 / 作者名里的 &amp;、&lt; 会自动转义</span>
-          <button className="btn">取消</button>
-          <button className="btn btn--primary">确定</button>
+          <button className="btn" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn btn--primary" onClick={() => onSave(v)}>
+            确定
+          </button>
         </>
       }
     >
       <div className="form">
-        <Row label="曲目 ID" value="500999030" />
-        <Row label="曲名" value="テスト・チャート" />
-        <Row label="曲名读音" value="てすと・ちゃーと" />
-        <Row label="曲名罗马字" value="" />
-        <Row label="作者名" value="bbben" />
-        <Row label="作者读音" value=" " />
-        <Row label="作者罗马字" value="" />
-        <Row label="初始 BPM" value="175" />
-        <Row label="最低 / 最高 BPM" value="175 / 175" />
-        <Row label="难度 Basic" value="4" />
-        <Row label="难度 Medium" value="8" />
-        <Row label="难度 Hard" value="11" />
-        <Row label="时长（读自 bgm）" value="01:58.412" wide />
+        {num("歌曲 ID", v.id, (n) => set({ id: n }))}
+        {field("曲名", v.title ?? "", (x) => set({ title: x }))}
+        {field("曲名读音", v.titleHira ?? "", (x) => set({ titleHira: x }))}
+        {field("曲名罗马字", v.titleRoman ?? "", (x) => set({ titleRoman: x }))}
+        {field("作者名", v.artist ?? "", (x) => set({ artist: x }))}
+        {field("作者读音", v.artistHira ?? "", (x) => set({ artistHira: x }))}
+        {field("作者罗马字", v.artistRoman ?? "", (x) => set({ artistRoman: x }))}
+        {num("最低 BPM", v.bpmMin, (n) => set({ bpmMin: n }))}
+        {num("最高 BPM", v.bpmMax, (n) => set({ bpmMax: n }))}
+        {num("难度 Basic", v.levels?.basic, (n) => setLevel("basic", n))}
+        {num("难度 Medium", v.levels?.medium, (n) => setLevel("medium", n))}
+        {num("难度 Hard", v.levels?.hard, (n) => setLevel("hard", n))}
       </div>
-      <p className="hint">读音 / 罗马字留空时客户端回退到曲名，日文曲名建议填平假名。</p>
+      <p className="hint">
+        读音 / 罗马字留空时客户端回退到曲名。当前 bgm 时长 {fmtMs(duration)}。
+      </p>
     </Modal>
   );
 }
 
-export function CoverDialog({ onClose }: { onClose: () => void }) {
+function fmtMs(ms: number) {
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const f = Math.floor(ms % 1000);
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(f).padStart(3, "0")}`;
+}
+
+export function CoverDialog({
+  current,
+  onClose,
+  onPick,
+}: {
+  current: string | null;
+  onClose: () => void;
+  onPick: (bytes: Uint8Array | null) => void;
+}) {
+  const [preview, setPreview] = useState<string | null>(current);
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const pick = async (file: File) => {
+    const b = new Uint8Array(await file.arrayBuffer());
+    setBytes(b);
+    setPreview(URL.createObjectURL(new Blob([b as unknown as BlobPart])));
+  };
+
   return (
     <Modal
       title="设置封面"
-      sub="artwork / artwork2x / title_* / artist_* 都从这张图生成"
+      sub="写入 artwork / artwork2x 条目"
       onClose={onClose}
       wide
       footer={
         <>
-          <span className="dialog__note">输出 512 × 512 PNG，@2x 自动出 1024</span>
-          <button className="btn">取消</button>
-          <button className="btn btn--primary">应用</button>
+          <span className="dialog__note">建议 1024×1024 PNG；目前直接原样写入，不做裁剪</span>
+          <button className="btn" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn" onClick={() => onPick(null)}>
+            清除
+          </button>
+          <button className="btn btn--primary" onClick={() => onPick(bytes)}>
+            应用
+          </button>
         </>
       }
     >
       <div className="cover">
-        <div className="dropzone">
-          <div className="dropzone__thumb" />
-          <span>拖入图片</span>
-          <em>或点击选择 · PNG / JPG</em>
+        <div
+          className="dropzone"
+          onClick={() => inputRef.current?.click()}
+          style={{ cursor: "pointer" }}
+        >
+          {preview ? (
+            <img src={preview} alt="封面" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 8 }} />
+          ) : (
+            <div className="dropzone__thumb" />
+          )}
+          <span>点击选择图片</span>
+          <em>PNG / JPG</em>
         </div>
-        <div className="cropwrap">
-          <div className="crop">
-            <div className="crop__img" />
-            <div className="crop__grid" />
-            <span className="crop__h crop__h--tl" />
-            <span className="crop__h crop__h--tr" />
-            <span className="crop__h crop__h--bl" />
-            <span className="crop__h crop__h--br" />
-          </div>
-          <div className="checkline">
-            <span className="chk__box is-on">✓</span> 自动居中裁成正方形
-          </div>
-        </div>
+        <p className="hint">选中后会立刻预览，点“应用”写入工程。</p>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void pick(f);
+            e.target.value = "";
+          }}
+        />
       </div>
     </Modal>
   );
@@ -161,81 +239,45 @@ export function PreviewDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function ExportDialog({ onClose }: { onClose: () => void }) {
-  const entries = [
-    "info",
-    "note_bas",
-    "note_med",
-    "note_har",
-    "bgm",
-    "pre",
-    "artwork",
-    "artwork2x",
-    "title_b",
-    "title_b2x",
-    "title_w",
-    "title_w2x",
-    "artist_b",
-    "artist_b2x",
-    "artist_w",
-    "artist_w2x",
-  ];
+export function ExportDialog({
+  songName,
+  onClose,
+  onExport,
+}: {
+  songName: string;
+  onClose: () => void;
+  onExport: () => void;
+}) {
   return (
     <Modal
       title="导出 .rb 谱面"
-      sub="打包成客户端可导入的歌曲包"
+      sub="基于当前导入的包重新打包：复用音频与图片，替换 note_* 与 info"
       onClose={onClose}
       wide
       footer={
         <>
           <span className="dialog__note">导出后可直接推到 Documents/rb 导入</span>
-          <button className="btn">取消</button>
-          <button className="btn btn--primary">导出</button>
+          <button className="btn" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn btn--primary" onClick={onExport}>
+            导出
+          </button>
         </>
       }
     >
       <div className="form form--2">
-        <Row label="文件名" value="500999030_テスト・チャート.rb" wide />
+        <label className="frow frow--wide">
+          <span className="flabel">文件名</span>
+          <input className="finput" readOnly value={`${songName}.rb`} />
+        </label>
       </div>
-
       <div className="fgroup">
-        <span className="flabel">加密 key</span>
-        <div className="radios">
-          <label className="radio is-on">
-            <i /> Konami（默认）
-            <em>K1 / K2 按条目自动分配</em>
-          </label>
-          <label className="radio">
-            <i /> 自定义
-          </label>
-        </div>
-        <input className="finput finput--mono" defaultValue="" placeholder="输入任意字符串，MD5 派生 64 位密钥" />
-      </div>
-
-      <div className="fgroup">
-        <span className="flabel">谱面版本</span>
-        <div className="radios radios--inline">
-          <label className="radio is-on">
-            <i /> 13
-          </label>
-          <label className="radio">
-            <i /> 14（含 slide）
-          </label>
-          <label className="radio">
-            <i /> 自动
-          </label>
-        </div>
-      </div>
-
-      <div className="entries">
-        <span className="flabel">打包条目 · 16</span>
-        <div className="entries__grid">
-          {entries.map((e) => (
-            <span key={e} className="entry">
-              <i /> {e}
-            </span>
-          ))}
-        </div>
+        <span className="flabel">会写回的条目</span>
+        <p className="hint">
+          note_bas / note_med / note_har（三难度）、info、artwork / artwork2x（如果换过封面）；
+          其余条目（bgm、pre、title_*、artist_*）原样复制。
+        </p>
       </div>
     </Modal>
   );

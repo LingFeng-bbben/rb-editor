@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { encodeRbff } from "./rbffEncode";
+import { parseRbff } from "./rbff";
+import type { ChartData } from "../project";
+import type { MNote } from "../mock";
+
+function note(over: Partial<MNote>): MNote {
+  return {
+    id: "n0",
+    side: "red",
+    lane: 0,
+    time: 0,
+    kind: "note",
+    ...over,
+  } as MNote;
+}
+
+describe("RBFF 编码 → 解析 往返", () => {
+  it("音符 / 长按 / slide / 链 / 反射 / BPM 都能还原", () => {
+    const notes: MNote[] = [
+      note({ id: "a", side: "red", lane: 2, time: 1000 }),
+      note({ id: "b", side: "blue", lane: 4, time: 1300, top: true }),
+      note({ id: "c", side: "red", lane: 1, time: 2000, kind: "long", longTime: 900 }),
+      note({
+        id: "d",
+        side: "blue",
+        lane: 3,
+        time: 3000,
+        kind: "slide",
+        slidePath: [
+          { lane: 3, time: 3000 },
+          { lane: 5, time: 3200 },
+          { lane: 2, time: 3400 },
+        ],
+      }),
+      note({ id: "e", side: "red", lane: 6, time: 4000, random: true, vo: true }),
+    ];
+    const chart: ChartData = {
+      notes,
+      chains: [["a", "b"]],
+      bpmEvents: [
+        { time: 0, bpm: 160 },
+        { time: 2500, bpm: 120 },
+      ],
+      links: [{ from: "c", to: "d" }],
+      version: 14,
+      flyTime: 2400,
+    };
+
+    const bytes = encodeRbff(chart, { endTime: 8000 });
+    const back = parseRbff(bytes);
+
+    expect(back.version).toBe(14);
+    expect(back.bpm).toBeCloseTo(160, 3);
+    expect(back.notes).toHaveLength(5);
+    expect(back.bpms).toHaveLength(1);
+    expect(back.bpms[0].time).toBe(2500);
+    expect(back.bpms[0].bpm).toBeCloseTo(120, 3);
+
+    const [a, b, c, d, e] = back.notes;
+    expect(a.hitTime).toBe(1000);
+    expect(a.color).toBe(0);
+    expect(a.position).toBe(2);
+    expect(b.isTop).toBe(1);
+    expect(b.color).toBe(1);
+    expect(c.type).toBe(1);
+    expect(c.longTime).toBe(900);
+    expect(d.type).toBe(2);
+    expect(d.position).toBe(3);
+    expect(e.position).toBe(0xffff);
+    expect(e.voFlag).toBe(2);
+
+    // 链
+    expect(a.chain?.next).toBe(1);
+    expect(b.chain?.last).toBe(0);
+    // 反射
+    expect(c.reflect).toEqual([3]);
+    // slide 段表：两个节点（跳过头部），时间相对 spawn
+    expect(back.slides).toHaveLength(2);
+    expect(back.slides.map((s) => s.lane)).toEqual([5, 2]);
+    expect(back.slides.map((s) => s.seg)).toEqual([0, 1]);
+    expect(back.slides[0].time).toBe(3200 - 2400);
+    expect(back.slides[0].number).toBe(3);
+  });
+});
