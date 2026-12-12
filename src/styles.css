@@ -980,8 +980,8 @@ button {
   content: "";
   position: absolute;
   left: 50%;
-  /* head 贴图里环心在 54/150，约 36% 处，不是元素中心 */
-  top: 36%;
+  /* head 贴图里 puck 圆心在 ~34%，不是元素中心 */
+  top: 34%;
   width: 54px;
   height: 54px;
   transform: translate(-50%, -50%);
@@ -1037,7 +1037,8 @@ button {
 .long__body {
   position: absolute;
   left: 50%;
-  top: -18px;
+  /* 上端圆头半径 15，top:-15 让圆心正好在尾巴时间点 */
+  top: -15px;
   bottom: -12px;
   width: 30px;
   transform: translateX(-50%);
@@ -1080,6 +1081,7 @@ button {
   top: 100%;
   width: 36px;
   height: 28px;
+  /* head 贴图里 puck 圆心在 ~51/150，28px 高约 10px */
   transform: translate(-50%, -10px);
   background: url("/assets/parts/red-hold-head.png") center / 100% 100% no-repeat;
   z-index: 3;
@@ -1100,7 +1102,8 @@ button {
 .long__cap {
   position: absolute;
   left: 50%;
-  top: -21px;
+  /* 尾盖贴图里环心在底边（100%，y=96/96），底边对齐尾巴时间点 */
+  top: -18px;
   width: 36px;
   height: 18px;
   transform: translateX(-50%);
