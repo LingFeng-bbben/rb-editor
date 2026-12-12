@@ -1,5 +1,5 @@
 /* 把解析出来的 RBFF 谱面转成编辑器内部模型 */
-import type { RbChart } from "./rbff";
+import type { RbChart, RbNote } from "./rbff";
 import type { MNote } from "../mock";
 import { assignRandomLanes } from "./random";
 
@@ -8,10 +8,21 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
   const targets = new Set<number>();
   for (const n of chart.notes) for (const t of n.reflect) targets.add(t);
 
+  // 轨道信息各家版本不一样：
+  // - v13+：position = 0..6，随机用 0xFFFF
+  // - v11：主轨音符根本不存轨道（position 恒 0），上排才存 0..2，只能整体随机
+  const positionRandom = chart.notes.some((n) => n.position === 0xffff);
+  const noMainLanes = chart.version <= 11;
+  const randomOf = (n: RbNote) => {
+    if (n.isTop === 1) return false; // 上排轨道总是固定
+    if (noMainLanes) return true;
+    return positionRandom ? n.position === 0xffff : (n.flags & 0x10) !== 0;
+  };
+
   const out: MNote[] = [];
   for (const n of chart.notes) {
     const top = n.isTop === 1;
-    const isRandom = n.position === 0xffff || n.position > 6;
+    const isRandom = randomOf(n) || n.position > 6;
     if (!isRandom && n.position < 0) continue;
     let kind: MNote["kind"] = "note";
     if (n.type === 1 && n.longTime > 0) kind = "long";
@@ -30,7 +41,7 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
       target: targets.has(n.number),
     });
   }
-  return assignRandomLanes(out, seed);
+  return assignRandomLanes(out, seed, chartChains(chart));
 }
 
 /** RBFF 的 chain 块（flags & 0x08）→ 分组 */
