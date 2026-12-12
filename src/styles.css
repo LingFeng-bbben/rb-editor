@@ -966,7 +966,7 @@ button {
   background-image: url("/assets/parts/target_blue.png");
 }
 
-.note--sim::before {
+.note.note--sim::before {
   content: "";
   position: absolute;
   inset: -13px;
@@ -980,7 +980,8 @@ button {
   content: "";
   position: absolute;
   left: 50%;
-  top: 50%;
+  /* head 贴图里环心在 54/150，约 36% 处，不是元素中心 */
+  top: 36%;
   width: 54px;
   height: 54px;
   transform: translate(-50%, -50%);
