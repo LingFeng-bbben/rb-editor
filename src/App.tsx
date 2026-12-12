@@ -13,6 +13,9 @@ type DialogKind = "song" | "cover" | "preview" | "export" | null;
 
 const initialDialog = new URLSearchParams(location.search).get("dialog") as DialogKind;
 
+/** 客户端（REFLEX BEAT plus 移植版）播放时固定把音频起点后移 1500ms */
+const CLIENT_LEAD_MS = 1500;
+
 const MOCK_BPM = [
   { time: 0, bpm: 175 },
   { time: NOW + 8.5 * (60000 / 175), bpm: 160 },
@@ -56,7 +59,7 @@ export default function App() {
 
   const playfieldRef = useRef<PlayfieldHandle>(null);
   const nowRef = useRef(NOW);
-  const uiStampRef = useRef(0);
+  const uiStampRef = useRef(-1e9);
 
   const pushNow = useCallback((t: number) => {
     nowRef.current = t;
@@ -82,7 +85,7 @@ export default function App() {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
-    const offset = Math.min(offsetRef.current / 1000, buf.duration);
+    const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS) / 1000, buf.duration);
     src.start(0, offset);
     srcRef.current = src;
     startAtRef.current = ctx.currentTime;
@@ -182,7 +185,7 @@ export default function App() {
         const data = p.bgm.slice().buffer;
         const buf = await ctx.decodeAudioData(data);
         bufferRef.current = buf;
-        setDuration(buf.duration * 1000);
+        setDuration(Math.max(0, buf.duration * 1000 - CLIENT_LEAD_MS));
         const ch = buf.getChannelData(0);
         const bins = 900;
         const step = Math.floor(ch.length / bins) || 1;
@@ -257,6 +260,7 @@ export default function App() {
           links={chart ? chartLinks(chart) : []}
           peaks={peaks}
           duration={duration}
+          lead={CLIENT_LEAD_MS}
           endTime={chart ? Math.max(chart.endTime, duration) : NOW + 20000}
           onAddChain={onAddChain}
           onRemoveChain={onRemoveChain}
