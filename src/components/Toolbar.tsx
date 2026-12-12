@@ -26,10 +26,6 @@ function Toolbar({
   onZoom,
   showGrid,
   onShowGrid,
-  showLinks,
-  onShowLinks,
-  showJudge,
-  onShowJudge,
   hitSound,
   onHitSound,
 }: {
@@ -42,10 +38,6 @@ function Toolbar({
   onZoom: (dir: number) => void;
   showGrid: boolean;
   onShowGrid: (v: boolean) => void;
-  showLinks: boolean;
-  onShowLinks: (v: boolean) => void;
-  showJudge: boolean;
-  onShowJudge: (v: boolean) => void;
   hitSound: boolean;
   onHitSound: (v: boolean) => void;
 }) {
@@ -151,12 +143,6 @@ function Toolbar({
         <h3 className="tb__title">显示</h3>
         <div onClick={() => onShowGrid(!showGrid)}>
           <Check on={showGrid} label="小节线 / 量化线" />
-        </div>
-        <div onClick={() => onShowLinks(!showLinks)}>
-          <Check on={showLinks} label="反射虚线" />
-        </div>
-        <div onClick={() => onShowJudge(!showJudge)}>
-          <Check on={showJudge} label="判定线" />
         </div>
         <div onClick={() => onHitSound(!hitSound)}>
           <Check on={hitSound} label="判定线打击音" />

@@ -47,8 +47,6 @@ export default function App() {
   const [spectrum, setSpectrum] = useState<BandAnalysis | null>(null);
   const [zoom, setZoomState] = useState(1);
   const [showGrid, setShowGrid] = useState(true);
-  const [showLinks, setShowLinks] = useState(true);
-  const [showJudge, setShowJudge] = useState(true);
   // 谱面延迟（编辑器设置，不写进谱面）：正值 = 谱面相对音频推后
   const [delay, setDelay] = useState(() => {
     const v = Number(localStorage.getItem("rb-editor.delay") ?? 0);
@@ -536,10 +534,6 @@ export default function App() {
           onZoom={zoomStep}
           showGrid={showGrid}
           onShowGrid={setShowGrid}
-          showLinks={showLinks}
-          onShowLinks={setShowLinks}
-          showJudge={showJudge}
-          onShowJudge={setShowJudge}
           hitSound={hitSound}
           onHitSound={setHitSound}
         />
@@ -561,8 +555,6 @@ export default function App() {
           onZoom={zoomStep}
           onScrollBy={scrollBy}
           showGrid={showGrid}
-          showLinks={showLinks}
-          showJudge={showJudge}
           zoom={zoom}
           duration={duration}
           lead={CLIENT_LEAD_MS}

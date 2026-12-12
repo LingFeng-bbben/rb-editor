@@ -781,20 +781,9 @@ button {
   position: absolute;
   left: 14px;
   right: 14px;
-  top: -7px;
-  height: 14px;
-  background: url("/assets/judgeline.png") center / 100% 100% no-repeat;
-  filter: drop-shadow(0 0 12px rgba(170, 110, 255, 0.35));
-}
-
-.judge__line::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 6px;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.75);
+  top: -1px;
+  height: 2px;
+  background: #ff3b52;
 }
 
 .judge__label {
@@ -1224,6 +1213,14 @@ button {
   stroke-width: 1;
   stroke-dasharray: 4 6;
   opacity: 0.38;
+  transition: opacity 0.08s linear;
+}
+
+/* 悬停到音符或连线上 → 变成实线 */
+.linkpath.is-solid {
+  stroke-dasharray: none;
+  stroke-width: 1.6;
+  opacity: 1;
 }
 
 /* ── 弹窗 ───────────────────────────────────────────── */

@@ -98,9 +98,7 @@ const Playfield = forwardRef<
     onZoom: (dir: number) => void;
     onScrollBy: (ms: number) => void;
     showGrid: boolean;
-    showLinks: boolean;
-    showJudge: boolean;
-    zoom: number;
+        zoom: number;
   }
 >(function Playfield(
   {
@@ -131,9 +129,7 @@ const Playfield = forwardRef<
     onZoom,
     onScrollBy,
     showGrid,
-    showLinks,
-    showJudge,
-    zoom,
+        zoom,
   },
   ref,
 ) {
@@ -406,6 +402,70 @@ const Playfield = forwardRef<
     return el?.getAttribute("data-id") ?? null;
   };
 
+  // 悬停变实线：命中范围和右键删除一致（都用 idAt 取到音符元素），另外允许直接指向连线
+  const [hoverLinks, setHoverLinks] = useState<string[]>([]);
+  const hoverKey = hoverLinks.join("|");
+
+  const linkKey = (l: { from: string; to: string }) => `${l.from}-${l.to}`;
+
+  /** 点到线段的距离 */
+  const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+    return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+  };
+
+  const linkUnder = (clientX: number, clientY: number): string | null => {
+    const el = fieldRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    // 连线画在 scroll-y 层里（已经被 now 平移过），这里换回静态坐标再比距离
+    const my = clientY - rect.top - nowRef.current * pxPerMs();
+    let best: string | null = null;
+    let bestD = 8;
+    const N = 28;
+    for (const l of links) {
+      const a = point(l.from);
+      const b = point(l.to);
+      const cx = (a.x + b.x) / 2;
+      const cy = (a.y + b.y) / 2 - Math.min(46, Math.abs(a.x - b.x) * 0.12 + 18);
+      let prevX = a.x;
+      let prevY = a.y;
+      for (let i = 1; i <= N; i++) {
+        const t = i / N;
+        const it = 1 - t;
+        const x = it * it * a.x + 2 * it * t * cx + t * t * b.x;
+        const y = it * it * a.y + 2 * it * t * cy + t * t * b.y;
+        const d = segDist(mx, my, prevX, prevY, x, y);
+        if (d < bestD) {
+          bestD = d;
+          best = linkKey(l);
+        }
+        prevX = x;
+        prevY = y;
+      }
+    }
+    return best;
+  };
+
+  const syncHover = (e: React.MouseEvent) => {
+    if (tool !== "reflect") {
+      if (hoverLinks.length) setHoverLinks([]);
+      return;
+    }
+    const id = idAt(e);
+    const byNote = id
+      ? links.filter((l) => l.from === id || l.to === id).map(linkKey)
+      : [];
+    const near = linkUnder(e.clientX, e.clientY);
+    const next = byNote.length ? byNote : near ? [near] : [];
+    const nextKey = next.join("|");
+    if (nextKey !== hoverKey) setHoverLinks(next);
+  };
+
   const [pendingSource, setPendingSource] = useState<string | null>(null);
   const [slideStart, setSlideStart] = useState<{ id: string; lane: number } | null>(null);
   const holdRef = useRef<{ id: string; startTime: number } | null>(null);
@@ -464,6 +524,7 @@ const Playfield = forwardRef<
 
   const onMouseMove = (e: React.MouseEvent) => {
     const y = e.clientY - fieldRef.current!.getBoundingClientRect().top;
+    syncHover(e);
 
     if (dragRef.current) {
       const d = dragRef.current;
@@ -533,7 +594,7 @@ const Playfield = forwardRef<
   return (
     <div className="stage">
       <div
-        className={`field${tool === "chain" ? " is-chaining" : ""}${showGrid ? "" : " is-nogrid"}${showLinks ? "" : " is-nolinks"}${showJudge ? "" : " is-nojudge"}`}
+        className={`field${tool === "chain" ? " is-chaining" : ""}${showGrid ? "" : " is-nogrid"}`}
         ref={fieldRef}
         style={{ width: FIELD_W }}
         onMouseDown={onMouseDown}
@@ -581,6 +642,7 @@ const Playfield = forwardRef<
           ))}
         </div>
 
+        {tool === "reflect" && (
         <div className="links-wrap scroll-y">
         <svg className="links" width={FIELD_W} height={h} aria-hidden>
           <defs>
@@ -606,7 +668,7 @@ const Playfield = forwardRef<
                 <path
                   key={`${l.from}-${l.to}`}
                   d={`M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`}
-                  className="linkpath"
+                  className={`linkpath${hoverLinks.includes(linkKey(l)) ? " is-solid" : ""}`}
                   markerEnd="url(#rb-arrow)"
                 />
               );
@@ -614,6 +676,7 @@ const Playfield = forwardRef<
           </g>
         </svg>
         </div>
+        )}
 
         {bandRect && (
           <div
@@ -629,12 +692,10 @@ const Playfield = forwardRef<
 
         <div className="past" style={{ top: judgeY + 1 }} />
         <div className="judge" style={{ top: judgeY }}>
-          <span className="judge__label">判定线</span>
           <div className="judge__line" />
           <span className="judge__now" ref={judgeRef} style={{ left: GUTTER_X + GUTTER_W / 2 }}>
             00:00.000
           </span>
-          <span className="judge__hint">音符到达这里发声</span>
         </div>
       </div>
 
