@@ -535,7 +535,10 @@ const Playfield = forwardRef<
       const b = noteById.get(id);
       if (!a || !b) return;
       if (a.side === b.side) return;
-      onAddLink(pendingSource, id);
+      // 方向按时间定：更早的那颗当父级（起点），与点击顺序无关
+      const fromId = a.time <= b.time ? pendingSource : id;
+      const toId = a.time <= b.time ? id : pendingSource;
+      onAddLink(fromId, toId);
       setPendingSource(null);
     } else if (tool === "slide") {
       if (!slideStart) {
