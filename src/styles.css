@@ -1838,3 +1838,23 @@ svg .scroll-y {
   background: #ffffff;
   color: var(--text);
 }
+
+/* 导出前校验清单 */
+.issues {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 140px;
+  overflow: auto;
+}
+.issues__item {
+  font-size: 11px;
+  line-height: 1.7;
+  font-family: var(--mono);
+}
+.issues__item.is-error {
+  color: #ff8095;
+}
+.issues__item.is-warn {
+  color: #ffcc7a;
+}

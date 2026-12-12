@@ -241,13 +241,17 @@ export function PreviewDialog({ onClose }: { onClose: () => void }) {
 
 export function ExportDialog({
   songName,
+  issues,
   onClose,
   onExport,
 }: {
   songName: string;
+  issues: { level: "error" | "warn"; text: string }[];
   onClose: () => void;
   onExport: () => void;
 }) {
+  const errors = issues.filter((i) => i.level === "error");
+  const warns = issues.filter((i) => i.level === "warn");
   return (
     <Modal
       title="导出 .rb 谱面"
@@ -260,12 +264,32 @@ export function ExportDialog({
           <button className="btn" onClick={onClose}>
             取消
           </button>
-          <button className="btn btn--primary" onClick={onExport}>
+          <button className="btn btn--primary" disabled={errors.length > 0} onClick={onExport}>
             导出
           </button>
         </>
       }
     >
+      <div className="fgroup">
+        <span className="flabel">导出前校验</span>
+        {issues.length === 0 ? (
+          <p className="hint">没有发现问题 ✓</p>
+        ) : (
+          <ul className="issues">
+            {errors.map((i, k) => (
+              <li key={`e${k}`} className="issues__item is-error">
+                ✕ {i.text}
+              </li>
+            ))}
+            {warns.slice(0, 8).map((i, k) => (
+              <li key={`w${k}`} className="issues__item is-warn">
+                ! {i.text}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <div className="form form--2">
         <label className="frow frow--wide">
           <span className="flabel">文件名</span>

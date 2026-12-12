@@ -10,6 +10,7 @@ import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
 import type { RbChart } from "./rb/rbff";
 import { exportPackage } from "./rb/exportRb";
+import { hasError, validateChart, type Issue } from "./rb/validate";
 import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
@@ -745,10 +746,25 @@ export default function App() {
     }
   };
 
+  const exportIssues = useCallback((): Issue[] => {
+    const charts = collectCharts();
+    const issues: Issue[] = [];
+    for (const d of DIFFS) {
+      const c = charts[d];
+      if (!c.notes.length) continue;
+      for (const i of validateChart(c)) issues.push({ ...i, text: `${d}：${i.text}` });
+    }
+    return issues;
+  }, [collectCharts]);
+
   const doExport = useCallback(() => {
     const p = pkgRef.current;
     if (!p) {
       alert("导出需要先导入一个官方 .rb 包（复用它的音频、封面和条目）");
+      return;
+    }
+    if (hasError(exportIssues())) {
+      alert("谱面还有错误，先修掉再导出（导出对话框里能看到清单）");
       return;
     }
     const key = p.keyName === "K1" ? K1 : K2;
@@ -1125,6 +1141,7 @@ export default function App() {
       {dialog === "preview" && <PreviewDialog onClose={() => setDialog(null)} />}
       {dialog === "export" && (
         <ExportDialog
+          issues={exportIssues()}
           songName={songName()}
           onClose={() => setDialog(null)}
           onExport={() => {
