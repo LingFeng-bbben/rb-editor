@@ -4,7 +4,7 @@ import Toolbar, { type Tool } from "./components/Toolbar";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
 import { CoverDialog, ExportDialog, PreviewDialog, SongInfoDialog } from "./components/Dialogs";
 import { NOTES, CHAINS, type MNote } from "./mock";
-import { NOW, setZoom } from "./geometry";
+import { NOW, pxPerMs, setZoom } from "./geometry";
 import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
@@ -72,6 +72,7 @@ export default function App() {
   const startAtRef = useRef(0);
   const offsetRef = useRef(0);
   const rafRef = useRef(0);
+  const resyncTimerRef = useRef(0);
   const notesRef = useRef<MNote[]>([]);
   const clickBufRef = useRef<AudioBuffer | null>(null);
   const hitSoundRef = useRef(true);
@@ -234,6 +235,33 @@ export default function App() {
         stopTicking();
       }
     };
+  }, [tick]);
+
+  /** 重新对音频时钟起播（滚动/微调后调用，不改变 offsetRef） */
+  const resync = useCallback(async () => {
+    const ctx = ctxRef.current;
+    const buf = bufferRef.current;
+    if (!ctx || !buf) return;
+    try {
+      srcRef.current?.stop();
+    } catch {
+      /* 已经停了 */
+    }
+    srcRef.current = null;
+    stopTicking();
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS) / 1000, buf.duration);
+    const started = ctx.currentTime + 0.02;
+    src.start(started, offset);
+    srcRef.current = src;
+    startAtRef.current = started;
+    smoothRef.current = { perf: performance.now(), pos: offsetRef.current };
+    lastSyncRef.current = performance.now();
+    if (hitSoundRef.current) startScheduler(ctx, offsetRef.current, started);
+    tick();
   }, [tick]);
 
   const pause = useCallback(() => {
@@ -429,7 +457,24 @@ export default function App() {
   const zoomStep = useCallback((dir: number) => {
     setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)));
   }, []);
-  const scrollBy = useCallback((ms: number) => pushNow(nowRef.current + ms), [pushNow]);
+  // 滚轮：方向与文档相反（向下 = 回到更早），并按当前缩放换算成时间
+  const scrollBy = useCallback(
+    (deltaY: number) => {
+      const msPerPx = 1 / pxPerMs();
+      const target = Math.max(0, nowRef.current - deltaY * 3 * msPerPx);
+      pushNow(target);
+      offsetRef.current = target;
+      if (!playingRef.current) return;
+      // 播放中：先把平滑时钟的锚点挪过去，否则下一帧就会被 tick 拉回原位
+      smoothRef.current = { perf: performance.now(), pos: target };
+      // 播放中滚动：稍等一下再对齐音频，避免每个滚轮事件都重启一次 buffer
+      window.clearTimeout(resyncTimerRef.current);
+      resyncTimerRef.current = window.setTimeout(() => {
+        if (playingRef.current) void resync();
+      }, 140);
+    },
+    [pushNow, resync],
+  );
 
   setZoom(zoom);
 

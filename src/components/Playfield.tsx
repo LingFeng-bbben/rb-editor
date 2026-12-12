@@ -310,7 +310,7 @@ const Playfield = forwardRef<
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) onZoom(e.deltaY > 0 ? -1 : 1);
-      else onScrollBy(e.deltaY * 6);
+      else onScrollBy(e.deltaY);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
