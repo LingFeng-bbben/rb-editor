@@ -43,6 +43,8 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [peaks, setPeaks] = useState<number[]>([]);
+  const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>(MOCK_BPM);
+  const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const ctxRef = useRef<AudioContext | null>(null);
@@ -51,6 +53,9 @@ export default function App() {
   const startAtRef = useRef(0);
   const offsetRef = useRef(0);
   const rafRef = useRef(0);
+  // 用 performance.now 的高精度时钟做滚动，DSP 时间只用来校准
+  const smoothRef = useRef({ perf: 0, pos: 0 });
+  const lastSyncRef = useRef(0);
 
   const stopTicking = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -70,10 +75,29 @@ export default function App() {
     }
   }, []);
 
+  const dspPos = () => {
+    const ctx = ctxRef.current;
+    if (!ctx) return offsetRef.current;
+    return offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000;
+  };
+
   const tick = useCallback(() => {
     const ctx = ctxRef.current;
     if (!ctx) return;
-    pushNow(offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000);
+    const now = performance.now();
+    const sm = smoothRef.current;
+    // 平滑时钟：上一帧位置 + 真实经过时间（不受音频时钟粒度影响）
+    let pos = sm.pos + (now - sm.perf);
+    sm.perf = now;
+    // 每秒用 DSP 时间校准一次，偏差小就慢慢追，偏差大就直接对齐
+    if (now - lastSyncRef.current > 500) {
+      lastSyncRef.current = now;
+      const drift = dspPos() - pos;
+      if (Math.abs(drift) > 120) pos += drift;
+      else pos += drift * 0.25;
+    }
+    sm.pos = pos;
+    pushNow(pos);
     rafRef.current = requestAnimationFrame(tick);
   }, [pushNow]);
 
@@ -89,6 +113,8 @@ export default function App() {
     src.start(0, offset);
     srcRef.current = src;
     startAtRef.current = ctx.currentTime;
+    smoothRef.current = { perf: performance.now(), pos: offsetRef.current };
+    lastSyncRef.current = performance.now();
     setPlaying(true);
     stopTicking();
     tick();
@@ -102,7 +128,7 @@ export default function App() {
 
   const pause = useCallback(() => {
     const ctx = ctxRef.current;
-    if (ctx) offsetRef.current = offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000;
+    if (ctx) offsetRef.current = smoothRef.current.pos;
     srcRef.current?.stop();
     srcRef.current = null;
     setPlaying(false);
@@ -151,8 +177,13 @@ export default function App() {
     setChart(c);
     setNotes(chartToNotes(c, randSeed));
     setChains([]);
+    setBpmEvents([
+      { time: 0, bpm: c.bpm },
+      ...c.bpms.filter((b) => b.time > 0 && b.bpm > 0),
+    ]);
+    setLinks(chartLinks(c));
     pushNow(0);
-  }, [stopPlayback]);
+  }, [stopPlayback, randSeed]);
 
   useEffect(() => {
     if (pkg) applyChart(pkg, difficulty);
@@ -226,6 +257,42 @@ export default function App() {
     [],
   );
 
+  // ── 编辑操作 ──────────────────────────────────────
+  const addNote = useCallback((n: MNote) => setNotes((prev) => [...prev, n]), []);
+  const updateNote = useCallback(
+    (id: string, patch: Partial<MNote>) =>
+      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n))),
+    [],
+  );
+  const removeNote = useCallback((id: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+    setLinks((prev) => prev.filter((l) => l.from !== id && l.to !== id));
+    setChains((prev) => prev.map((g) => g.filter((x) => x !== id)).filter((g) => g.length >= 2));
+  }, []);
+  const addBpm = useCallback(
+    (time: number, value: number) =>
+      setBpmEvents((prev) =>
+        [...prev.filter((b) => Math.abs(b.time - time) > 1), { time, bpm: value }].sort(
+          (a, b) => a.time - b.time,
+        ),
+      ),
+    [],
+  );
+  const addLink = useCallback(
+    (from: string, to: string) =>
+      setLinks((prev) =>
+        prev.some((l) => l.from === from && l.to === to) ? prev : [...prev, { from, to }],
+      ),
+    [],
+  );
+  const makeSlide = useCallback(
+    (id: string, lane: number, time: number) =>
+      setNotes((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, kind: "slide", slideTo: { lane, time } } : n)),
+      ),
+    [],
+  );
+
   return (
     <div className="app">
       <MenuBar
@@ -249,21 +316,20 @@ export default function App() {
           notes={notes}
           chains={chains}
           tool={tool}
-          bpmEvents={
-            chart
-              ? [
-                  { time: 0, bpm: chart.bpm },
-                  ...chart.bpms.filter((b) => b.time > 0 && b.bpm > 0),
-                ]
-              : MOCK_BPM
-          }
-          links={chart ? chartLinks(chart) : []}
+          bpmEvents={bpmEvents}
+          links={links}
           peaks={peaks}
           duration={duration}
           lead={CLIENT_LEAD_MS}
           endTime={chart ? Math.max(chart.endTime, duration) : NOW + 20000}
           onAddChain={onAddChain}
           onRemoveChain={onRemoveChain}
+          onAddNote={addNote}
+          onUpdateNote={updateNote}
+          onRemoveNote={removeNote}
+          onAddBpm={addBpm}
+          onAddLink={addLink}
+          onMakeSlide={makeSlide}
         />
       </div>
 

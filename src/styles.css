@@ -1196,6 +1196,8 @@ button {
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  /* 连线按整条时间轴坐标绘制，必须允许画到 SVG 视口之外 */
+  overflow: visible;
 }
 
 .linkpath {

@@ -79,9 +79,34 @@ const Playfield = forwardRef<
     endTime: number;
     onAddChain: (group: string[]) => void;
     onRemoveChain: (index: number) => void;
+    onAddNote: (n: MNote) => void;
+    onUpdateNote: (id: string, patch: Partial<MNote>) => void;
+    onRemoveNote: (id: string) => void;
+    onAddBpm: (time: number, bpm: number) => void;
+    onAddLink: (from: string, to: string) => void;
+    onMakeSlide: (id: string, lane: number, time: number) => void;
   }
 >(function Playfield(
-  { quant, notes, chains, tool, bpmEvents, links, peaks, duration, lead, endTime, onAddChain, onRemoveChain },
+  {
+    quant,
+    notes,
+    chains,
+    tool,
+    bpmEvents,
+    links,
+    peaks,
+    duration,
+    lead,
+    endTime,
+    onAddChain,
+    onRemoveChain,
+    onAddNote,
+    onUpdateNote,
+    onRemoveNote,
+    onAddBpm,
+    onAddLink,
+    onMakeSlide,
+  },
   ref,
 ) {
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -236,27 +261,102 @@ const Playfield = forwardRef<
 
   const yToTime = (y: number) => nowRef.current + (judgeY - y) / PX_PER_MS;
 
+  // 当前 BPM（用于吸附）
+  const currentBpm = bpmEvents[0]?.bpm || 150;
+  const snapMs = (60000 / currentBpm) * (4 / quant);
+  const snap = (t: number) => Math.round(t / snapMs) * snapMs;
+
+  const idAt = (e: React.MouseEvent) => {
+    const el = (e.target as HTMLElement).closest("[data-id]");
+    return el?.getAttribute("data-id") ?? null;
+  };
+
+  const [pendingSource, setPendingSource] = useState<string | null>(null);
+  const [slideStart, setSlideStart] = useState<{ id: string; lane: number } | null>(null);
+  const holdRef = useRef<{ id: string; startTime: number } | null>(null);
+
   const onMouseDown = (e: React.MouseEvent) => {
-    if (tool !== "chain" || e.button !== 0) return;
+    if (e.button !== 0) return;
+
+    if (tool === "chain") {
+      const hit = laneAt(e.clientX, e.clientY);
+      if (!hit) return;
+      dragRef.current = { side: hit.side, kind: hit.kind, lane: hit.lane, startY: hit.y, endY: hit.y };
+      setBand({ side: hit.side, kind: hit.kind, lane: hit.lane, y1: hit.y, y2: hit.y });
+      e.preventDefault();
+      return;
+    }
+
     const hit = laneAt(e.clientX, e.clientY);
     if (!hit) return;
-    dragRef.current = { side: hit.side, kind: hit.kind, lane: hit.lane, startY: hit.y, endY: hit.y };
-    setBand({ side: hit.side, kind: hit.kind, lane: hit.lane, y1: hit.y, y2: hit.y });
-    e.preventDefault();
+    const t = snap(yToTime(hit.y));
+    const id = idAt(e);
+
+    if (tool === "note") {
+      if (id) return; // 点到已有音符就不新建
+      const newId = `e${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+      onAddNote({
+        id: newId,
+        side: hit.side,
+        lane: hit.lane,
+        top: hit.kind === "top",
+        time: t,
+        kind: "note",
+      });
+      holdRef.current = { id: newId, startTime: t };
+    } else if (tool === "bpm") {
+      const v = window.prompt("新的 BPM", String(currentBpm));
+      const num = Number(v);
+      if (v && Number.isFinite(num) && num > 0) onAddBpm(t, num);
+    } else if (tool === "reflect") {
+      if (!id) return;
+      if (!pendingSource) setPendingSource(id);
+      else if (pendingSource !== id) {
+        onAddLink(pendingSource, id);
+        setPendingSource(null);
+      }
+    } else if (tool === "slide") {
+      if (!slideStart) {
+        if (!id) return; // 第一次必须点在某颗音符上
+        setSlideStart({ id, lane: hit.lane });
+      } else {
+        // 第二次点终点，可以点在空白处
+        onMakeSlide(slideStart.id, hit.lane, t);
+        setSlideStart(null);
+      }
+    }
   };
 
   const onMouseMove = (e: React.MouseEvent) => {
-    const d = dragRef.current;
-    if (!d) return;
     const y = e.clientY - fieldRef.current!.getBoundingClientRect().top;
-    d.endY = y;
-    setBand({ side: d.side, kind: d.kind, lane: d.lane, y1: d.startY, y2: y });
+
+    if (dragRef.current) {
+      const d = dragRef.current;
+      d.endY = y;
+      setBand({ side: d.side, kind: d.kind, lane: d.lane, y1: d.startY, y2: y });
+      return;
+    }
+
+    // 按住拖动 → 长按（头在较早的一端，往哪边拖都成立）
+    const hold = holdRef.current;
+    if (hold && tool === "note") {
+      const t = snap(yToTime(y));
+      const len = Math.abs(t - hold.startTime);
+      if (len > snapMs * 0.5) {
+        onUpdateNote(hold.id, {
+          kind: "long",
+          time: Math.min(t, hold.startTime),
+          longTime: Math.round(len),
+        });
+      }
+    }
   };
 
   const finishDrag = () => {
     const d = dragRef.current;
     dragRef.current = null;
     setBand(null);
+    holdRef.current = null;
     if (!d) return;
 
     const t1 = yToTime(Math.min(d.startY, d.endY));
@@ -272,15 +372,19 @@ const Playfield = forwardRef<
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
-    if (tool !== "chain") return;
-    const el = (e.target as HTMLElement).closest("[data-id]");
-    const id = el?.getAttribute("data-id");
+    const id = idAt(e);
     if (!id) return;
-    const idx = chains.findIndex((g) => g.includes(id));
-    if (idx >= 0) {
-      e.preventDefault();
-      onRemoveChain(idx);
+    if (tool === "chain") {
+      const idx = chains.findIndex((g) => g.includes(id));
+      if (idx >= 0) {
+        e.preventDefault();
+        onRemoveChain(idx);
+      }
+      return;
     }
+    // 其它工具：右键删音符
+    e.preventDefault();
+    onRemoveNote(id);
   };
 
   const bandRect = (() => {
