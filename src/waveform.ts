@@ -3,9 +3,11 @@
  * 思路参考 MajdataNet 的 buildWaveform：每 10ms 一个桶，画的时候按像素列取覆盖桶的极值。
  */
 
+// 和 MajdataNet 完全一致：每 10ms 一桶，2048~16384 桶，每桶最多读 4096 个采样
 const BUCKETS_PER_SECOND = 100;
-const MIN_BUCKETS = 256;
-const MAX_BUCKETS = 20000;
+const MIN_BUCKETS = 2048;
+const MAX_BUCKETS = 16384;
+const SAMPLES_PER_BUCKET = 4096;
 
 export interface Waveform {
   /** 每桶两个数：[min, max]，范围 -1..1 */
@@ -29,7 +31,7 @@ export function buildWaveform(buffer: AudioBuffer | null, buckets = 0): Waveform
   const count = Math.min(target, ch.length);
   const data = new Float32Array(count * 2);
   const size = ch.length / count;
-  const stride = Math.max(1, Math.floor(size / 64));
+  const stride = Math.max(1, Math.floor(size / SAMPLES_PER_BUCKET));
 
   for (let i = 0; i < count; i++) {
     const from = Math.floor(i * size);

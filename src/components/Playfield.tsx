@@ -148,7 +148,8 @@ const Playfield = forwardRef<
     ctx.clearRect(0, 0, GUTTER_W, H);
 
     const center = GUTTER_W / 2;
-    const halfW = GUTTER_W / 2 - 5;
+    // MajdataNet：amplitude = height/2，中心线两侧对称
+    const amplitude = GUTTER_W / 2;
 
     // 中线
     ctx.fillStyle = "rgba(120, 150, 180, 0.25)";
@@ -159,10 +160,14 @@ const Playfield = forwardRef<
     const buckets = wf.data.length / 2;
     const durMs = wf.duration * 1000; // buildWaveform 的 duration 是秒
     const base = H - JUDGE_GAP;
-    const step = 2;
+    const step = 1;
     const analysis = spectrum;
     const hop = analysis?.hopSeconds ?? 0;
     let lastFrame = -1;
+    // 没有频谱结果时用 MajdataNet 的深绿
+    ctx.fillStyle = "rgba(0, 100, 0, .59)";
+    // 有颜色时整体压到 50% 亮度（原控件的 WAVEFORM_COLOUR_ALPHA）
+    ctx.globalAlpha = analysis ? 0.5 : 1;
 
     for (let yc = 0; yc < H; yc += step) {
       // 该行覆盖的时间段（音频时间）
@@ -183,26 +188,22 @@ const Playfield = forwardRef<
       }
       if (min === 0 && max === 0) continue;
 
-      // 按该行对应的时间取一帧颜色；亮度随能量走
       if (analysis && hop > 0 && analysis.frames > 0) {
         const tMid = (tA + tB) / 2;
         const frame = Math.min(analysis.frames - 1, Math.max(0, Math.round(tMid / 1000 / hop)));
         if (frame !== lastFrame) {
           lastFrame = frame;
           const c = frame * 3;
-          const e = analysis.energy[frame] ?? 0;
-          const bright = Math.min(1, Math.max(0.25, Math.pow(e / analysis.reference, 0.6)));
-          const alpha = 0.35 + bright * 0.6;
-          ctx.fillStyle = `rgba(${analysis.color[c]},${analysis.color[c + 1]},${analysis.color[c + 2]},${alpha.toFixed(3)})`;
+          ctx.fillStyle = `rgb(${analysis.color[c]},${analysis.color[c + 1]},${analysis.color[c + 2]})`;
         }
-      } else {
-        ctx.fillStyle = "rgba(150, 200, 240, 0.85)";
       }
 
-      const x0 = center - max * halfW;
-      const x1 = center - min * halfW;
-      ctx.fillRect(x0, yc, Math.max(1, x1 - x0), step);
+      // 和原实现一样：从 center-max 画起，高度 (max-min)*amplitude
+      const x0 = center - max * amplitude;
+      const w = Math.max(1, (max - min) * amplitude);
+      ctx.fillRect(x0, yc, w, 1);
     }
+    ctx.globalAlpha = 1;
   };
 
   useImperativeHandle(
