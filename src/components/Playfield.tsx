@@ -1,4 +1,4 @@
-import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BEAT_MS,
   FIELD_W,
@@ -89,7 +89,6 @@ const Playfield = forwardRef<
     onAddLink: (from: string, to: string) => void;
     onMakeSlide: (id: string, lane: number, time: number) => void;
     playing: boolean;
-    nowMs: number;
     onTogglePlay: () => void;
     onSeek: (ms: number) => void;
     onZoom: (dir: number) => void;
@@ -121,7 +120,6 @@ const Playfield = forwardRef<
     onAddLink,
     onMakeSlide,
     playing,
-    nowMs,
     onTogglePlay,
     onSeek,
     onZoom,
@@ -139,6 +137,10 @@ const Playfield = forwardRef<
   const [h, setH] = useState(0);
   const [band, setBand] = useState<(Hit & { y1: number; y2: number }) | null>(null);
   const judgeRef = useRef<HTMLSpanElement>(null);
+  const barTimeRef = useRef<HTMLSpanElement>(null);
+  const seekRef = useRef<HTMLInputElement>(null);
+  const durationRef = useRef(0);
+  durationRef.current = duration;
   const judgeStamp = useRef(0);
   const dragRef = useRef<(Hit & { startY: number; endY: number }) | null>(null);
 
@@ -154,6 +156,51 @@ const Playfield = forwardRef<
   const judgeY = h ? h - JUDGE_GAP : 0;
   const ready = h > 200;
   const bodyH = Math.max(0, h - HEADER_H);
+
+  // 波形一次性预渲染：一桶一行，行序按时间倒序（画布上方 = 后面的时间）
+  const waveCache = useRef<HTMLCanvasElement | null>(null);
+
+  const renderWave = useCallback(() => {
+    const wf = waveform;
+    if (!wf || wf.data.length < 2 || !(wf.duration > 0)) {
+      waveCache.current = null;
+      return;
+    }
+    const buckets = wf.data.length / 2;
+    const cv = document.createElement("canvas");
+    cv.width = GUTTER_W;
+    cv.height = buckets;
+    const c = cv.getContext("2d");
+    if (!c) return;
+
+    const center = GUTTER_W / 2;
+    const amplitude = GUTTER_W / 2;
+    const analysis = spectrum;
+    const hop = analysis?.hopSeconds ?? 0;
+    c.globalAlpha = analysis ? 0.5 : 1;
+    c.fillStyle = "rgba(0, 100, 0, .59)";
+
+    for (let i = 0; i < buckets; i++) {
+      const min = wf.data[i * 2];
+      const max = wf.data[i * 2 + 1];
+      if (min === 0 && max === 0) continue;
+      if (analysis && hop > 0 && analysis.frames > 0) {
+        const t = (i / buckets) * wf.duration; // 秒
+        const frame = Math.min(analysis.frames - 1, Math.max(0, Math.round(t / hop)));
+        const k = frame * 3;
+        c.fillStyle = `rgb(${analysis.color[k]},${analysis.color[k + 1]},${analysis.color[k + 2]})`;
+      }
+      const x0 = center - max * amplitude;
+      const w = Math.max(1, (max - min) * amplitude);
+      c.fillRect(x0, buckets - 1 - i, w, 1);
+    }
+    waveCache.current = cv;
+  }, [waveform, spectrum]);
+
+  useEffect(() => {
+    renderWave();
+    drawWaveRef.current(nowRef.current);
+  }, [renderWave]);
 
   const drawWave = (now: number) => {
     const cv = waveRef.current;
@@ -176,55 +223,33 @@ const Playfield = forwardRef<
     ctx.fillRect(center - 0.5, 0, 1, H);
 
     const wf = waveform;
-    if (!wf || wf.data.length < 2 || !(wf.duration > 0)) return;
+    const off = waveCache.current;
+    if (!wf || !off || !(wf.duration > 0)) return;
     const buckets = wf.data.length / 2;
-    const durMs = wf.duration * 1000; // buildWaveform 的 duration 是秒
+    const durMs = wf.duration * 1000;
+    const px = pxPerMs();
     const base = H - JUDGE_GAP;
-    const step = 1;
-    const analysis = spectrum;
-    const hop = analysis?.hopSeconds ?? 0;
-    let lastFrame = -1;
-    // 没有频谱结果时用 MajdataNet 的深绿
-    ctx.fillStyle = "rgba(0, 100, 0, .59)";
-    // 有颜色时整体压到 50% 亮度（原控件的 WAVEFORM_COLOUR_ALPHA）
-    ctx.globalAlpha = analysis ? 0.5 : 1;
 
-    for (let yc = 0; yc < H; yc += step) {
-      // 该行覆盖的时间段（音频时间）
-      const tA = now + lead + (base - (yc + step)) / pxPerMs();
-      const tB = now + lead + (base - yc) / pxPerMs();
-      if (tB < 0 || tA > durMs) continue;
-      const fromB = Math.max(0, Math.floor((Math.max(0, tA) / durMs) * buckets));
-      const toB = Math.min(buckets, Math.ceil((Math.min(durMs, tB) / durMs) * buckets) + 1);
-      if (toB <= fromB) continue;
+    // 画布上下边界对应的桶（上方时间更大）
+    const bTop = ((now + lead + base / px) / durMs) * buckets;
+    const bBot = ((now + lead + (base - H) / px) / durMs) * buckets;
+    const span = bTop - bBot;
+    if (!(span > 0)) return;
 
-      let min = 0;
-      let max = 0;
-      for (let k = fromB; k < toB; k++) {
-        const lo = wf.data[k * 2];
-        const hi = wf.data[k * 2 + 1];
-        if (lo < min) min = lo;
-        if (hi > max) max = hi;
-      }
-      if (min === 0 && max === 0) continue;
+    const visTop = Math.min(bTop, buckets);
+    const visBot = Math.max(bBot, 0);
+    if (visTop <= visBot) return;
 
-      if (analysis && hop > 0 && analysis.frames > 0) {
-        const tMid = (tA + tB) / 2;
-        const frame = Math.min(analysis.frames - 1, Math.max(0, Math.round(tMid / 1000 / hop)));
-        if (frame !== lastFrame) {
-          lastFrame = frame;
-          const c = frame * 3;
-          ctx.fillStyle = `rgb(${analysis.color[c]},${analysis.color[c + 1]},${analysis.color[c + 2]})`;
-        }
-      }
-
-      // 和原实现一样：从 center-max 画起，高度 (max-min)*amplitude
-      const x0 = center - max * amplitude;
-      const w = Math.max(1, (max - min) * amplitude);
-      ctx.fillRect(x0, yc, w, 1);
-    }
-    ctx.globalAlpha = 1;
+    const srcY = buckets - visTop;
+    const srcH = visTop - visBot;
+    const dy = ((bTop - visTop) / span) * H;
+    const dh = ((visTop - visBot) / span) * H;
+    ctx.drawImage(off, 0, srcY, GUTTER_W, srcH, 0, dy, GUTTER_W, dh);
   };
+
+  // 供 setNow / 预渲染后调用（避免闭包过期）
+  const drawWaveRef = useRef(drawWave);
+  drawWaveRef.current = drawWave;
 
   useImperativeHandle(
     ref,
@@ -237,10 +262,15 @@ const Playfield = forwardRef<
           const layers = el.getElementsByClassName("scroll-y");
           for (let i = 0; i < layers.length; i++) (layers[i] as HTMLElement).style.transform = ty;
         }
-        drawWave(ms);
+        drawWaveRef.current(ms);
         if (Math.abs(ms - judgeStamp.current) > 90) {
           judgeStamp.current = ms;
-          if (judgeRef.current) judgeRef.current.textContent = fmt(ms);
+          const txt = fmt(ms);
+          if (judgeRef.current) judgeRef.current.textContent = txt;
+          if (barTimeRef.current) barTimeRef.current.textContent = txt;
+          if (seekRef.current) {
+            seekRef.current.value = String(Math.min(ms, Math.max(durationRef.current, 1)));
+          }
         }
       },
     }),
@@ -263,7 +293,7 @@ const Playfield = forwardRef<
 
   // 波形数据或高度变化时立刻重画一次（不然要等播放才刷新）
   useEffect(() => {
-    drawWave(nowRef.current);
+    drawWaveRef.current(nowRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waveform, spectrum, bodyH]);
 
@@ -609,13 +639,16 @@ const Playfield = forwardRef<
         <button className="transport__btn" onClick={onTogglePlay}>
           {playing ? "❚❚" : "▶"}
         </button>
-        <span className="transport__time">{fmt(nowMs)}</span>
+        <span className="transport__time" ref={barTimeRef}>
+          {fmt(nowRef.current)}
+        </span>
         <input
+          ref={seekRef}
           className="transport__seek"
           type="range"
           min={0}
           max={Math.max(duration, 1)}
-          value={Math.min(nowMs, duration || nowMs)}
+          defaultValue={0}
           onChange={(e) => onSeek(Number(e.target.value))}
         />
         <span className="transport__time">{fmt(duration)}</span>

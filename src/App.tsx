@@ -38,7 +38,6 @@ export default function App() {
 
   const [chains, setChains] = useState<string[][]>(() => CHAINS.map((g) => [...g]));
   const [notes, setNotes] = useState<MNote[]>(NOTES);
-  const [now, setNow] = useState(NOW);
   const [randSeed, setRandSeed] = useState(1);
   const [pkg, setPkg] = useState<RbPackage | null>(null);
   const [chart, setChart] = useState<RbChart | null>(null);
@@ -84,15 +83,12 @@ export default function App() {
 
   const playfieldRef = useRef<PlayfieldHandle>(null);
   const nowRef = useRef(NOW);
+  const playingRef = useRef(false);
   const uiStampRef = useRef(-1e9);
 
   const pushNow = useCallback((t: number) => {
     nowRef.current = t;
     playfieldRef.current?.setNow(t);
-    if (Math.abs(t - uiStampRef.current) > 90) {
-      uiStampRef.current = t;
-      setNow(t);
-    }
   }, []);
 
   const dspPos = () => {
@@ -165,12 +161,14 @@ export default function App() {
     smoothRef.current = { perf: performance.now(), pos: offsetRef.current };
     prevNowRef.current = offsetRef.current;
     lastSyncRef.current = performance.now();
+    playingRef.current = true;
     setPlaying(true);
     stopTicking();
     tick();
     src.onended = () => {
       if (srcRef.current === src) {
-        setPlaying(false);
+        playingRef.current = false;
+    setPlaying(false);
         stopTicking();
       }
     };
@@ -181,6 +179,7 @@ export default function App() {
     if (ctx) offsetRef.current = smoothRef.current.pos;
     srcRef.current?.stop();
     srcRef.current = null;
+    playingRef.current = false;
     setPlaying(false);
     stopTicking();
   }, []);
@@ -227,6 +226,7 @@ export default function App() {
     }
     srcRef.current = null;
     offsetRef.current = 0;
+    playingRef.current = false;
     setPlaying(false);
     stopTicking();
   }, []);
@@ -358,6 +358,17 @@ export default function App() {
 
   setZoom(zoom);
 
+  const togglePlay = useCallback(() => {
+    if (playingRef.current) pause();
+    else void play();
+  }, [pause, play]);
+  const zoomStep = useCallback((dir: number) => {
+    setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)));
+  }, []);
+  const scrollBy = useCallback((ms: number) => pushNow(nowRef.current + ms), [pushNow]);
+
+  setZoom(zoom);
+
   return (
     <div className="app">
       <MenuBar
@@ -375,7 +386,7 @@ export default function App() {
           onTool={setTool}
           onReshuffle={reshuffle}
           zoom={zoom}
-          onZoom={(dir) => setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)))}
+          onZoom={zoomStep}
           showGrid={showGrid}
           onShowGrid={setShowGrid}
           showLinks={showLinks}
@@ -396,11 +407,10 @@ export default function App() {
           waveform={waveform}
           spectrum={spectrum}
           playing={playing}
-          nowMs={now}
-          onTogglePlay={() => (playing ? pause() : void play())}
+          onTogglePlay={togglePlay}
           onSeek={seek}
-          onZoom={(dir) => setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)))}
-          onScrollBy={(ms) => pushNow(nowRef.current + ms)}
+          onZoom={zoomStep}
+          onScrollBy={scrollBy}
           showGrid={showGrid}
           showLinks={showLinks}
           showJudge={showJudge}
