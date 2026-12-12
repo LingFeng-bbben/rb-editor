@@ -88,6 +88,7 @@ const Playfield = forwardRef<
     onRemoveNote: (id: string) => void;
     onAddBpm: (time: number, bpm: number) => void;
     onAddLink: (from: string, to: string) => void;
+  onRemoveLinks: (keys: string[]) => void;
     onMakeSlide: (id: string, lane: number, time: number) => void;
     playing: boolean;
     onTogglePlay: () => void;
@@ -120,6 +121,7 @@ const Playfield = forwardRef<
     onRemoveNote,
     onAddBpm,
     onAddLink,
+  onRemoveLinks,
     onMakeSlide,
     playing,
     onTogglePlay,
@@ -568,6 +570,20 @@ const Playfield = forwardRef<
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    // 反射工具：只删当前亮起的连线，绝不删音符
+    if (tool === "reflect") {
+      const id = idAt(e);
+      const lit = hoverLinks.length
+        ? hoverLinks
+        : id
+          ? links
+              .filter((l) => l.from === id || l.to === id)
+              .map((l) => `${l.from}-${l.to}`)
+          : [];
+      if (lit.length) onRemoveLinks(lit);
+      return;
+    }
     const id = idAt(e);
     if (!id) return;
     if (tool === "chain") {

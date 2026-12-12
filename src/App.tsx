@@ -454,6 +454,12 @@ export default function App() {
       ),
     [],
   );
+  /** 删除指定连线（键为 "from-to"） */
+  const removeLinks = useCallback((keys: string[]) => {
+    if (!keys.length) return;
+    setLinks((prev) => prev.filter((l) => !keys.includes(`${l.from}-${l.to}`)));
+  }, []);
+
   const makeSlide = useCallback(
     (id: string, lane: number, time: number) =>
       setNotes((prev) =>
@@ -514,6 +520,13 @@ export default function App() {
   // 同侧同时押（双压）→ 金色闪烁光环
   const viewNotes = useMemo(() => markSim(notes), [notes]);
 
+  // 全局禁用浏览器右键菜单（右键完全由编辑器自己处理）
+  useEffect(() => {
+    const block = (e: MouseEvent) => e.preventDefault();
+    window.addEventListener("contextmenu", block);
+    return () => window.removeEventListener("contextmenu", block);
+  }, []);
+
   return (
     <div className="app">
       <MenuBar
@@ -566,6 +579,7 @@ export default function App() {
           onRemoveNote={removeNote}
           onAddBpm={addBpm}
           onAddLink={addLink}
+          onRemoveLinks={removeLinks}
           onMakeSlide={makeSlide}
         />
       </div>
