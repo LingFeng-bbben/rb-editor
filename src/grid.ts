@@ -84,3 +84,20 @@ export function buildGrid(o: GridOptions): { lines: GridLine[]; bars: GridBar[] 
 
   return { lines, bars };
 }
+
+/** 某个时间点在第几小节（从第一个 BPM 事件起算，4 拍一小节） */
+export function barAt(events: { time: number; bpm: number }[], time: number): number {
+  const evs = (events.length ? [...events] : [{ time: 0, bpm: 175 }]).sort((a, b) => a.time - b.time);
+  const origin = evs[0].time;
+  let beats = 0;
+  for (let i = 0; i < evs.length; i++) {
+    const segStart = i === 0 ? origin : evs[i].time;
+    const segEnd = i + 1 < evs.length ? evs[i + 1].time : Number.POSITIVE_INFINITY;
+    const beatMs = 60000 / (evs[i].bpm > 0 ? evs[i].bpm : 120);
+    if (time <= segStart) break;
+    const end = Math.min(time, segEnd);
+    beats += (end - segStart) / beatMs;
+    if (time <= segEnd) break;
+  }
+  return Math.floor(beats / 4) + 1;
+}

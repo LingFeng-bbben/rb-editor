@@ -17,6 +17,8 @@ export interface MNote {
   /** 随机轨道（0xFFFF，半透明闪烁） */
   random?: boolean;
   vo?: boolean;
+  /** 飞行时间（spawn → hit），新音符用工具设置，导出时写进 RBFF */
+  fly?: number;
   slideTo?: { lane: number; time: number };
   /** 从谱面读出来的 slide 路径（含起点），按时间排序 */
   slidePath?: { lane: number; time: number }[];

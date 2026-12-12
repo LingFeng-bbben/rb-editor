@@ -1,5 +1,14 @@
 import { memo, useState } from "react";
 
+export interface Placement {
+  /** 飞行时间 ms */
+  fly: number;
+  /** VO 入场（斜着下落） */
+  vo: boolean;
+  /** 随机轨道 */
+  random: boolean;
+}
+
 export type Tool = "note" | "slide" | "bpm" | "reflect" | "chain";
 
 export const QUANTS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128];
@@ -22,6 +31,8 @@ function Toolbar({
   tool,
   onTool,
   onReshuffle,
+  place,
+  onPlace,
   zoom,
   onZoom,
   showGrid,
@@ -34,6 +45,8 @@ function Toolbar({
   tool: Tool;
   onTool: (t: Tool) => void;
   onReshuffle: () => void;
+  place: Placement;
+  onPlace: (patch: Partial<Placement>) => void;
   zoom: number;
   onZoom: (dir: number) => void;
   showGrid: boolean;
@@ -41,8 +54,6 @@ function Toolbar({
   hitSound: boolean;
   onHitSound: (v: boolean) => void;
 }) {
-  const [random, setRandom] = useState(true);
-  const [straight, setStraight] = useState(true);
 
   return (
     <aside className="tb">
@@ -97,8 +108,8 @@ function Toolbar({
 
       <section className="tb__section">
         <h3 className="tb__title">轨道</h3>
-        <div onClick={() => setRandom(!random)}>
-          <Check on={random} label="随机轨道" hint="position = 0xFFFF，开局由客户端分配" />
+        <div onClick={() => onPlace({ random: !place.random })}>
+          <Check on={place.random} label="随机轨道" hint="position = 0xFFFF，开局由客户端分配" />
         </div>
         <button className="mini-btn" onClick={onReshuffle}>
           重新随机
@@ -109,12 +120,21 @@ function Toolbar({
       <section className="tb__section">
         <h3 className="tb__title">飞行时间</h3>
         <div className="num">
-          <input defaultValue={2400} />
+          <input
+            type="number"
+            step={100}
+            value={place.fly}
+            onChange={(e) => onPlace({ fly: Math.max(100, Math.round(Number(e.target.value) || 0)) })}
+          />
           <span>ms</span>
         </div>
         <div className="chips">
           {[1800, 2400, 3000].map((v) => (
-            <span key={v} className={`chip ${v === 2400 ? "is-on" : ""}`}>
+            <span
+              key={v}
+              className={`chip ${v === place.fly ? "is-on" : ""}`}
+              onClick={() => onPlace({ fly: v })}
+            >
               {v}
             </span>
           ))}
@@ -123,10 +143,10 @@ function Toolbar({
 
       <section className="tb__section">
         <h3 className="tb__title">入场</h3>
-        <div className="chk-row" onClick={() => setStraight(!straight)}>
-          <Check on={straight} label="直着下落（无 VO）" />
+        <div className="chk-row" onClick={() => onPlace({ vo: !place.vo })}>
+          <Check on={!place.vo} label="直着下落（无 VO）" />
         </div>
-        <div className={`vo ${straight ? "is-dim" : ""}`}>
+        <div className={`vo ${!place.vo ? "is-dim" : ""}`}>
           <span className="vo__label">VO 方向</span>
           <div className="chips chips--tight">
             {[0, 1, 2, 3, 4, 5, 6].map((d) => (

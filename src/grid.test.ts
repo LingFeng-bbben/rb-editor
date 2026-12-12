@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGrid } from "./grid";
+import { barAt, buildGrid } from "./grid";
 
 const base = {
   events: [{ time: 0, bpm: 120 }],
@@ -75,5 +75,32 @@ describe("buildGrid", () => {
     });
     const gap = Math.abs(lines[1].y - lines[0].y);
     expect(gap).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe("barAt", () => {
+  it("恒定 BPM：4 拍一小节", () => {
+    const ev = [{ time: 0, bpm: 120 }]; // 一拍 500ms
+    expect(barAt(ev, 0)).toBe(1);
+    expect(barAt(ev, 1999)).toBe(1);
+    expect(barAt(ev, 2000)).toBe(2);
+    expect(barAt(ev, 4000)).toBe(3);
+  });
+
+  it("变速后拍数继续累加，不重置", () => {
+    // 0..2000 是 120BPM（4 拍），之后 240BPM（一拍 250ms）
+    const ev = [
+      { time: 0, bpm: 120 },
+      { time: 2000, bpm: 240 },
+    ];
+    expect(barAt(ev, 1999)).toBe(1);
+    expect(barAt(ev, 2000)).toBe(2); // 正好 4 拍 → 第 2 小节
+    expect(barAt(ev, 3000)).toBe(3); // 又过 4 拍（1000ms / 250）
+  });
+
+  it("第一个 BPM 事件不在 0 时以它为原点", () => {
+    const ev = [{ time: 1000, bpm: 120 }];
+    expect(barAt(ev, 500)).toBe(1);
+    expect(barAt(ev, 3000)).toBe(2);
   });
 });

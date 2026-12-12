@@ -1756,3 +1756,29 @@ svg .scroll-y {
   outline: none;
   border-color: rgba(120, 200, 255, 0.6);
 }
+
+/* 传输条：倍速 / A-B 循环 / 当前小节 */
+.transport__btn--small {
+  min-width: 34px;
+  padding: 2px 7px;
+  font-size: 11px;
+}
+.transport__btn.is-on {
+  border-color: rgba(120, 200, 255, 0.75);
+  background: rgba(90, 170, 255, 0.22);
+  color: #dff0ff;
+}
+.transport__loop {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+}
+.transport__bar {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #a8c4e6;
+  font-family: var(--mono);
+  font-size: 11px;
+}

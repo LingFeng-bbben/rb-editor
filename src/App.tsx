@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuBar, { type Command, type Difficulty } from "./components/MenuBar";
-import Toolbar, { type Tool } from "./components/Toolbar";
+import Toolbar, { type Tool, type Placement } from "./components/Toolbar";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
 import { CoverDialog, ExportDialog, PreviewDialog, SongInfoDialog } from "./components/Dialogs";
 import { NOTES, CHAINS, type MNote } from "./mock";
@@ -13,6 +13,8 @@ import { exportPackage } from "./rb/exportRb";
 import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
+import { nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
+import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import {
   DIFFS,
   emptyChart,
@@ -54,6 +56,13 @@ export default function App() {
   const [quant, setQuant] = useState(16);
   const [difficulty, setDifficulty] = useState<Difficulty>("Hard");
   const [tool, setTool] = useState<Tool>("note");
+  // 新音符的放置参数（飞行时间 / VO / 随机轨）
+  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: true });
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const patchPlace = useCallback((patch: Partial<Placement>) => {
+    setPlace((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   const [chains, setChains] = useState<string[][]>(() => CHAINS.map((g) => [...g]));
   const [notes, setNotes] = useState<MNote[]>(NOTES);
@@ -64,7 +73,10 @@ export default function App() {
   const [duration, setDuration] = useState(0);
   const [waveform, setWaveform] = useState<Waveform | null>(null);
   const [spectrum, setSpectrum] = useState<BandAnalysis | null>(null);
-  const [zoom, setZoomState] = useState(1);
+  const [zoom, setZoomState] = useState(() => {
+    const v = Number(localStorage.getItem("rb-editor.zoom") ?? 1);
+    return Number.isFinite(v) ? Math.max(0.25, Math.min(4, v)) : 1;
+  });
   const [showGrid, setShowGrid] = useState(true);
   // 谱面延迟（编辑器设置，不写进谱面）：正值 = 谱面相对音频推后
   const [delay, setDelay] = useState(() => {
@@ -74,6 +86,15 @@ export default function App() {
   const delayRef = useRef(delay);
   delayRef.current = delay;
   const [hitSound, setHitSound] = useState(true);
+  // 播放倍速（0.5x / 1x）
+  const [rate, setRate] = useState(1);
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
+  // A-B 循环（毫秒，null = 未设置）
+  const [loopA, setLoopA] = useState<number | null>(null);
+  const [loopB, setLoopB] = useState<number | null>(null);
+  const loopRef = useRef<{ a: number | null; b: number | null }>({ a: null, b: null });
+  loopRef.current = { a: loopA, b: loopB };
 
   useEffect(() => {
     notesRef.current = notes;
@@ -231,7 +252,7 @@ export default function App() {
   const dspPos = () => {
     const ctx = ctxRef.current;
     if (!ctx) return offsetRef.current;
-    return offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000;
+    return offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000 * rateRef.current;
   };
 
   /** 打击音 buffer 只建一次 */
@@ -308,7 +329,7 @@ export default function App() {
       const buf = ensureClick(ctx);
       while (s.next < s.order.length) {
         const t = s.order[s.next];
-        const when = s.started + (t - s.offset) / 1000;
+        const when = s.started + (t - s.offset) / 1000 / rateRef.current;
         if (when > now + AHEAD) break;
         if (when >= now - LATE) {
           const src = ctx.createBufferSource();
@@ -334,7 +355,7 @@ export default function App() {
     const now = performance.now();
     const sm = smoothRef.current;
     // 平滑时钟：上一帧位置 + 真实经过时间（不受音频时钟粒度影响）
-    let pos = sm.pos + (now - sm.perf);
+    let pos = sm.pos + (now - sm.perf) * rateRef.current;
     sm.perf = now;
     // 每秒用 DSP 时间校准一次，偏差小就慢慢追，偏差大就直接对齐
     if (now - lastSyncRef.current > 500) {
@@ -344,6 +365,18 @@ export default function App() {
       else pos += drift * 0.25;
     }
     sm.pos = pos;
+
+    // A-B 循环：越过 B 就跳回 A
+    const { a, b } = loopRef.current;
+    if (a !== null && b !== null && b > a && pos >= b) {
+      offsetRef.current = a;
+      smoothRef.current = { perf: now, pos: a };
+      lastSyncRef.current = now;
+      void resync();
+      pushNow(a);
+      rafRef.current = requestAnimationFrame(tick);
+      return;
+    }
 
     pushNow(pos);
     rafRef.current = requestAnimationFrame(tick);
@@ -360,6 +393,7 @@ export default function App() {
     const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS + delayRef.current) / 1000, buf.duration);
     // BGM 和正解音都按同一个 AudioContext 时间点排程，做到采样级对齐
     const started = ctx.currentTime + 0.02;
+    src.playbackRate.value = rateRef.current;
     src.start(started, offset);
     srcRef.current = src;
     startAtRef.current = started;
@@ -397,6 +431,7 @@ export default function App() {
     src.connect(ctx.destination);
     const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS + delayRef.current) / 1000, buf.duration);
     const started = ctx.currentTime + 0.02;
+    src.playbackRate.value = rateRef.current;
     src.start(started, offset);
     srcRef.current = src;
     startAtRef.current = started;
@@ -743,11 +778,28 @@ export default function App() {
   const addBpm = useCallback(
     (time: number, value: number) => {
       touch(`bpm:${time}`);
-      setBpmEvents((prev) =>
-        [...prev.filter((b) => Math.abs(b.time - time) > 1), { time, bpm: value }].sort(
-          (a, b) => a.time - b.time,
-        ),
-      );
+      setBpmEvents((prev) => upsertBpm(prev, time, value));
+    },
+    [touch],
+  );
+  const removeBpm = useCallback(
+    (time: number) => {
+      touch(`bpmrm:${time}`);
+      setBpmEvents((prev) => removeBpmAt(prev, time));
+    },
+    [touch],
+  );
+  const addSlideNode = useCallback(
+    (id: string, lane: number, time: number) => {
+      touch(`slide:${id}:${Math.round(time)}`);
+      setNotes((prev) => prev.map((n) => (n.id === id ? appendSlideNode(n, lane, time) : n)));
+    },
+    [touch],
+  );
+  const dropSlideNode = useCallback(
+    (id: string, index: number) => {
+      touch(`slidecut:${id}:${index}`);
+      setNotes((prev) => prev.map((n) => (n.id === id ? removeSlideNode(n, index) : n)));
     },
     [touch],
   );
@@ -780,6 +832,15 @@ export default function App() {
 
   setZoom(zoom);
 
+  // 倍速变化：播放中重新起播，让 playbackRate 生效
+  useEffect(() => {
+    if (!playingRef.current) return;
+    window.clearTimeout(resyncTimerRef.current);
+    resyncTimerRef.current = window.setTimeout(() => {
+      if (playingRef.current) void resync();
+    }, 60);
+  }, [rate, resync]);
+
   // 谱面延迟：只是编辑器设置，不写进谱面；播放中改动会重新对齐音频
   const changeDelay = useCallback(
     (v: number) => {
@@ -803,6 +864,14 @@ export default function App() {
     if (playingRef.current) pause();
     else void play();
   }, [pause, play]);
+  const persistZoom = (v: number) => {
+    try {
+      localStorage.setItem("rb-editor.zoom", String(v));
+    } catch {
+      /* 忽略 */
+    }
+  };
+
   const zoomStep = useCallback((dir: number) => {
     setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)));
   }, []);
@@ -861,6 +930,8 @@ export default function App() {
           tool={tool}
           onTool={setTool}
           onReshuffle={reshuffle}
+          place={place}
+          onPlace={patchPlace}
           zoom={zoom}
           onZoom={zoomStep}
           showGrid={showGrid}
@@ -882,6 +953,16 @@ export default function App() {
           onTogglePlay={togglePlay}
           delay={delay}
           onDelayChange={changeDelay}
+          rate={rate}
+          onRate={setRate}
+          loopA={loopA}
+          loopB={loopB}
+          onLoopStart={() => setLoopA((v) => (v === null ? Math.round(nowRef.current) : null))}
+          onLoopEnd={() => setLoopB((v) => (v === null ? Math.round(nowRef.current) : null))}
+          onLoopClear={() => {
+            setLoopA(null);
+            setLoopB(null);
+          }}
           onSeek={seek}
           onZoom={zoomStep}
           onScrollBy={scrollBy}
@@ -898,6 +979,11 @@ export default function App() {
           onAddBpm={addBpm}
           onAddLink={addLink}
           onRemoveLinks={removeLinks}
+          onRemoveBpm={removeBpm}
+          onSlideNode={addSlideNode}
+          onRemoveSlideNode={dropSlideNode}
+          nearestBpm={nearestBpm}
+          place={place}
           onMakeSlide={makeSlide}
         />
       </div>

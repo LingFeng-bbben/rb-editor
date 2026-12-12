@@ -22,7 +22,9 @@ import type { MNote } from "../mock";
 import type { Tool } from "./Toolbar";
 import type { Waveform } from "../waveform";
 import type { BandAnalysis } from "../spectrum";
-import { buildGrid } from "../grid";
+import { buildGrid, barAt } from "../grid";
+import { bpmAt, snapStepMs, snapTime } from "../snap";
+import { findSlideNode } from "../slideEdit";
 import SideTrack from "./SideTrack";
 
 export interface PlayfieldHandle {
@@ -89,12 +91,25 @@ const Playfield = forwardRef<
     onAddBpm: (time: number, bpm: number) => void;
     onAddLink: (from: string, to: string) => void;
   onRemoveLinks: (keys: string[]) => void;
+  onRemoveBpm: (time: number) => void;
+  onSlideNode: (id: string, lane: number, time: number) => void;
+  onRemoveSlideNode: (id: string, index: number) => void;
+  nearestBpm: (events: { time: number; bpm: number }[], time: number, tol: number) => { time: number; bpm: number } | null;
+  /** 新音符的放置参数 */
+  place: { fly: number; vo: boolean; random: boolean };
     onMakeSlide: (id: string, lane: number, time: number) => void;
     playing: boolean;
     onTogglePlay: () => void;
   /** 谱面延迟（ms），正值 = 谱面相对音频推后 */
   delay: number;
   onDelayChange: (v: number) => void;
+  rate: number;
+  onRate: (v: number) => void;
+  loopA: number | null;
+  loopB: number | null;
+  onLoopStart: () => void;
+  onLoopEnd: () => void;
+  onLoopClear: () => void;
     onSeek: (ms: number) => void;
     onZoom: (dir: number) => void;
     onScrollBy: (ms: number) => void;
@@ -122,11 +137,23 @@ const Playfield = forwardRef<
     onAddBpm,
     onAddLink,
   onRemoveLinks,
+  onRemoveBpm,
+  onSlideNode,
+  onRemoveSlideNode,
+  nearestBpm,
+  place,
     onMakeSlide,
     playing,
     onTogglePlay,
   delay,
   onDelayChange,
+  rate,
+  onRate,
+  loopA,
+  loopB,
+  onLoopStart,
+  onLoopEnd,
+  onLoopClear,
     onSeek,
     onZoom,
     onScrollBy,
@@ -144,6 +171,7 @@ const Playfield = forwardRef<
   const winRef = useRef(win);
   const judgeRef = useRef<HTMLSpanElement>(null);
   const barTimeRef = useRef<HTMLSpanElement>(null);
+  const barNumRef = useRef<HTMLSpanElement>(null);
   const seekRef = useRef<HTMLInputElement>(null);
   const durationRef = useRef(0);
   durationRef.current = duration;
@@ -296,6 +324,7 @@ const Playfield = forwardRef<
           const txt = fmt(ms);
           if (judgeRef.current) judgeRef.current.textContent = txt;
           if (barTimeRef.current) barTimeRef.current.textContent = txt;
+          if (barNumRef.current) barNumRef.current.textContent = `#${barAt(bpmEvents, ms)}`;
           if (seekRef.current) {
             seekRef.current.value = String(Math.min(ms, Math.max(durationRef.current, 1)));
           }
@@ -412,10 +441,11 @@ const Playfield = forwardRef<
 
   const yToTime = (y: number) => nowRef.current + (judgeY - y) / pxPerMs();
 
-  // 当前 BPM（用于吸附）
-  const currentBpm = bpmEvents[0]?.bpm || 150;
-  const snapMs = (60000 / currentBpm) * (4 / quant);
-  const snap = (t: number) => Math.round(t / snapMs) * snapMs;
+  // 当前 BPM（用于吸附）：按点击位置所在 BPM 段算
+  const currentBpm = bpmAt(bpmEvents, nowRef.current);
+  const snapMs = snapStepMs(bpmEvents, nowRef.current, quant);
+  const snap = (t: number) => snapTime(bpmEvents, t, quant);
+  const stepMs = snapMs;
 
   const idAt = (e: React.MouseEvent) => {
     const el = (e.target as HTMLElement).closest("[data-id]");
@@ -514,13 +544,30 @@ const Playfield = forwardRef<
       onAddNote({
         id: newId,
         side: hit.side,
-        lane: hit.lane,
+        lane: place.random ? Math.floor(Math.random() * 7) : hit.lane,
         top: hit.kind === "top",
         time: t,
         kind: "note",
+        random: place.random,
+        vo: place.vo,
+        fly: place.fly,
       });
       holdRef.current = { id: newId, startTime: t };
     } else if (tool === "bpm") {
+      // 点到已有 BPM 线上：改数值或留空删除
+      // 8px 内的 BPM 线算命中（比按拍长更符合点击手感）
+      const hitEvent = nearestBpm(bpmEvents, t, 8 / pxPerMs());
+      if (hitEvent && hitEvent.time > 0) {
+        const v = window.prompt("BPM（留空删除）", String(hitEvent.bpm));
+        if (v === null) return;
+        if (v.trim() === "") {
+          onRemoveBpm(hitEvent.time);
+          return;
+        }
+        const num = Number(v);
+        if (Number.isFinite(num) && num > 0) onAddBpm(hitEvent.time, num);
+        return;
+      }
       const v = window.prompt("新的 BPM", String(currentBpm));
       const num = Number(v);
       if (v && Number.isFinite(num) && num > 0) onAddBpm(t, num);
@@ -544,13 +591,12 @@ const Playfield = forwardRef<
       setPendingPos(null);
     } else if (tool === "slide") {
       if (!slideStart) {
-        if (!id) return; // 第一次必须点在某颗音符上
+        if (!id) return; // 第一次必须点在某颗音符上，选它的头
         setSlideStart({ id, lane: hit.lane });
-      } else {
-        // 第二次点终点，可以点在空白处
-        onMakeSlide(slideStart.id, hit.lane, t);
-        setSlideStart(null);
+        return;
       }
+      // 之后每次点击（音符上或空白处都行）都往末尾追加一段
+      onSlideNode(slideStart.id, hit.lane, t);
     }
   };
 
@@ -627,6 +673,21 @@ const Playfield = forwardRef<
       return;
     }
     const id = idAt(e);
+    if (tool === "slide") {
+      // 右键删掉光标下的那个节点；没有节点就取消当前 slide
+      const hit = laneAt(e.clientX, e.clientY);
+      if (hit && slideStart) {
+        const n = noteById.get(slideStart.id);
+        const t = yToTime(hit.y);
+        const idx = n ? findSlideNode(n, hit.lane, t, stepMs * 0.6) : -1;
+        if (idx > 0) {
+          onRemoveSlideNode(slideStart.id, idx);
+          return;
+        }
+      }
+      setSlideStart(null);
+      return;
+    }
     if (!id) return;
     if (tool === "chain") {
       const idx = chains.findIndex((g) => g.includes(id));
@@ -792,6 +853,9 @@ const Playfield = forwardRef<
         <button className="transport__btn" onClick={onTogglePlay}>
           {playing ? "❚❚" : "▶"}
         </button>
+        <span className="transport__bar" ref={barNumRef} title="当前小节">
+          #1
+        </span>
         <span className="transport__time" ref={barTimeRef}>
           {fmt(nowRef.current)}
         </span>
@@ -805,6 +869,30 @@ const Playfield = forwardRef<
           onChange={(e) => onSeek(Number(e.target.value))}
         />
         <span className="transport__time">{fmt(duration)}</span>
+        <button
+          className="transport__btn transport__btn--small"
+          title="切换播放倍速"
+          onClick={() => onRate(rate === 1 ? 0.5 : 1)}
+        >
+          {rate === 1 ? "1x" : "0.5x"}
+        </button>
+        <div className="transport__loop" title="A-B 循环：分别点 A / B 设起止，再点一次取消">
+          <button
+            className={`transport__btn transport__btn--small ${loopA !== null ? "is-on" : ""}`}
+            onClick={onLoopStart}
+          >
+            A
+          </button>
+          <button
+            className={`transport__btn transport__btn--small ${loopB !== null ? "is-on" : ""}`}
+            onClick={onLoopEnd}
+          >
+            B
+          </button>
+          <button className="transport__btn transport__btn--small" onClick={onLoopClear}>
+            ✕
+          </button>
+        </div>
         <label className="transport__delay" title="谱面相对音频的偏移，只是编辑器设置，不会写进谱面">
           延迟
           <input
