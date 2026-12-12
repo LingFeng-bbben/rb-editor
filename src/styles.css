@@ -687,7 +687,7 @@ button {
   position: absolute;
   left: 0;
   right: 5px;
-  transform: translateY(-50%);
+  transform: translateY(calc(-50% - 5px));
   text-align: right;
   font-size: 9px;
   font-family: var(--mono);
