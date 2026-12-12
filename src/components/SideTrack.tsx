@@ -1,4 +1,4 @@
-import { LINKS, type MNote } from "../mock";
+import type { MNote } from "../mock";
 import { noteVisible } from "../notes";
 import {
   HEADER_H,
@@ -13,9 +13,18 @@ import {
   type Side,
 } from "../geometry";
 
-const LINKED = new Set(LINKS.flatMap((l) => [l.from, l.to]));
 
-function NoteGlyph({ n, judgeY }: { n: MNote; judgeY: number }) {
+function NoteGlyph({
+  n,
+  judgeY,
+  linked,
+  targets,
+}: {
+  n: MNote;
+  judgeY: number;
+  linked: Set<string>;
+  targets: Set<string>;
+}) {
   const ox = sideX(n.side);
   const x = (n.top ? topLaneX(n.side, n.lane) : mainLaneX(n.side, n.lane)) - ox;
   const y = yFor(n.time, judgeY, 0);
@@ -24,11 +33,11 @@ function NoteGlyph({ n, judgeY }: { n: MNote; judgeY: number }) {
     "note",
     `note--${n.side}`,
     // 上排轨道只能用绿色音符
-    n.top ? "note--top" : n.target ? "note--target" : "",
+    n.top ? "note--top" : targets.has(n.id) ? "note--target" : "",
     n.vo ? "note--vo" : "",
     n.sim ? "note--sim" : "",
     n.random ? "note--random" : "",
-    LINKED.has(n.id) ? "note--linked" : "",
+    linked.has(n.id) ? "note--linked" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -148,6 +157,8 @@ export default function SideTrack({
   notes,
   chains,
   range,
+  linked,
+  targets,
 }: {
   side: Side;
   judgeY: number;
@@ -155,6 +166,8 @@ export default function SideTrack({
   notes: MNote[];
   chains: string[][];
   range: { from: number; to: number };
+  linked: Set<string>;
+  targets: Set<string>;
 }) {
   const cells: { k: "top" | "lane" | "gap"; i?: number }[] =
     side === "red"
@@ -227,7 +240,7 @@ export default function SideTrack({
           />
         ))}
           {mine.map((n) => (
-            <NoteGlyph key={n.id} n={n} judgeY={y0} />
+            <NoteGlyph key={n.id} n={n} judgeY={y0} linked={linked} targets={targets} />
           ))}
         </div>
       </div>

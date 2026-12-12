@@ -319,6 +319,12 @@ const Playfield = forwardRef<
     return () => el.removeEventListener("wheel", onWheel);
   }, [onZoom, onScrollBy]);
 
+  // 连线层是按工具条件挂载的：重新挂载后要补上滚动位移，否则连线还在静态坐标（看不见）
+  useEffect(() => {
+    applyScroll(nowRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, links.length]);
+
   // 缩放 / 高度变化：重算可见窗口 + 重新应用滚动位移（否则 note 会被裁掉/错位）
   useEffect(() => {
     if (bodyH <= 0) return;
@@ -358,6 +364,17 @@ const Playfield = forwardRef<
     () => bpmEvents.map((ev) => ({ ...ev, y: yFor(ev.time, judgeY, 0) })),
     [bpmEvents, judgeY, zoom],
   );
+
+  const linkedIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const l of links) {
+      set.add(l.from);
+      set.add(l.to);
+    }
+    return set;
+  }, [links]);
+
+  const targetIds = useMemo(() => new Set(links.map((l) => l.to)), [links]);
 
   const noteById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
 
@@ -647,8 +664,8 @@ const Playfield = forwardRef<
           <span className="wavecol__label">AUDIO</span>
         </div>
 
-        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} />
-        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} />
+        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} />
+        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} />
 
         <div className="bpm-layer scroll-y">
           {bpmLines.map((b) => (
