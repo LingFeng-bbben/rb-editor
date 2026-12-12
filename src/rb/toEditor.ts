@@ -52,9 +52,11 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
     if (kind === "slide") {
       const segs = (segsByNote.get(n.number) ?? []).slice().sort((a, b) => a.seg - b.seg);
       const startLane = n.position <= 6 ? n.position : segs[0]?.lane ?? 0;
+      // 段表里的时间相对 spawn，整体平移到 hit 之后，路径才是音符前方的轨迹
+      const lead = (n.hitTime || n.startTime) - n.startTime;
       const path = [
-        { lane: startLane, time: n.startTime },
-        ...segs.map((s) => ({ lane: s.lane, time: s.time })),
+        { lane: startLane, time: n.startTime + lead },
+        ...segs.map((s) => ({ lane: s.lane, time: s.time + lead })),
       ];
       if (path.length >= 2) {
         item.slidePath = path;

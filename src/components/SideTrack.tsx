@@ -123,6 +123,8 @@ function NoteGlyph({ n, judgeY }: { n: MNote; judgeY: number }) {
         <>
           {segs}
           {arrows}
+          {/* slide 的头：和普通音符一样挂在 hit 时间上 */}
+          <span className={`note note--${n.side}`} data-id={n.id} style={{ left: x, top: y }} />
           <span
             className={`slide__cap slide__cap--${n.side}`}
             style={{
