@@ -254,29 +254,40 @@ const Playfield = forwardRef<
   const drawWaveRef = useRef(drawWave);
   drawWaveRef.current = drawWave;
 
+  /** 把静态布局整体平移到当前时间 */
+  const applyScroll = (ms: number) => {
+    const el = fieldRef.current;
+    if (!el) return;
+    const ty = `translateY(${ms * pxPerMs()}px)`;
+    const layers = el.getElementsByClassName("scroll-y");
+    for (let i = 0; i < layers.length; i++) (layers[i] as HTMLElement).style.transform = ty;
+  };
+
+  /** 按当前缩放/高度重算可见窗口（缩放后必须重算，否则窗口外的音符会被裁掉） */
+  const refreshWindow = () => {
+    const spanMs = bodyH / pxPerMs();
+    const top = nowRef.current + spanMs * 1.2;
+    const bot = nowRef.current - spanMs * 0.4;
+    const pad = spanMs * 0.5;
+    const next = { from: bot - pad, to: top + pad };
+    winRef.current = next;
+    setWin(next);
+    applyScroll(nowRef.current);
+  };
+
   useImperativeHandle(
     ref,
     () => ({
       setNow(ms: number) {
         nowRef.current = ms;
-        const el = fieldRef.current;
-        if (el) {
-          const ty = `translateY(${ms * pxPerMs()}px)`;
-          const layers = el.getElementsByClassName("scroll-y");
-          for (let i = 0; i < layers.length; i++) (layers[i] as HTMLElement).style.transform = ty;
-        }
+        applyScroll(ms);
         drawWaveRef.current(ms);
 
         // 可见时间窗（上下各留半屏），只在滚出缓存范围时才更新 state
         const spanMs = bodyH / pxPerMs();
         const top = ms + spanMs * 1.2;
         const bot = ms - spanMs * 0.4;
-        if (top > winRef.current.to || bot < winRef.current.from) {
-          const pad = spanMs * 0.5;
-          const next = { from: bot - pad, to: top + pad };
-          winRef.current = next;
-          setWin(next);
-        }
+        if (top > winRef.current.to || bot < winRef.current.from) refreshWindow();
         if (Math.abs(ms - judgeStamp.current) > 90) {
           judgeStamp.current = ms;
           const txt = fmt(ms);
@@ -305,11 +316,19 @@ const Playfield = forwardRef<
     return () => el.removeEventListener("wheel", onWheel);
   }, [onZoom, onScrollBy]);
 
-  // 波形数据或高度变化时立刻重画一次（不然要等播放才刷新）
+  // 缩放 / 高度变化：重算可见窗口 + 重新应用滚动位移（否则 note 会被裁掉/错位）
+  useEffect(() => {
+    if (bodyH <= 0) return;
+    refreshWindow();
+    drawWaveRef.current(nowRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom, bodyH]);
+
+  // 波形数据变化时立刻重画一次（不然要等播放才刷新）
   useEffect(() => {
     drawWaveRef.current(nowRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waveform, spectrum, bodyH]);
+  }, [waveform, spectrum]);
 
   // ── 网格（按 BPM 分段，第一小节从第一个 BPM 标记开始）────────────────
   const { lines: grid, bars } = useMemo(() => {
