@@ -19,11 +19,13 @@ function NoteGlyph({
   judgeY,
   linked,
   targets,
+  selected,
 }: {
   n: MNote;
   judgeY: number;
   linked: Set<string>;
   targets: Set<string>;
+  selected: string[];
 }) {
   const ox = sideX(n.side);
   const x = (n.top ? topLaneX(n.side, n.lane) : mainLaneX(n.side, n.lane)) - ox;
@@ -38,6 +40,7 @@ function NoteGlyph({
     n.sim ? "note--sim" : "",
     n.random ? "note--random" : "",
     linked.has(n.id) ? "note--linked" : "",
+    selected.includes(n.id) ? "note--selected" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -159,6 +162,7 @@ export default function SideTrack({
   range,
   linked,
   targets,
+  selected,
 }: {
   side: Side;
   judgeY: number;
@@ -168,6 +172,7 @@ export default function SideTrack({
   range: { from: number; to: number };
   linked: Set<string>;
   targets: Set<string>;
+  selected: string[];
 }) {
   const cells: { k: "top" | "lane" | "gap"; i?: number }[] =
     side === "red"
@@ -240,7 +245,7 @@ export default function SideTrack({
           />
         ))}
           {mine.map((n) => (
-            <NoteGlyph key={n.id} n={n} judgeY={y0} linked={linked} targets={targets} />
+            <NoteGlyph key={n.id} n={n} judgeY={y0} linked={linked} targets={targets} selected={selected} />
           ))}
         </div>
       </div>

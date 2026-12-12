@@ -44,11 +44,13 @@ function MenuBar({
   difficulty,
   onDifficulty,
   songTitle,
+  dirty,
 }: {
   onCommand: (c: Command) => void;
   difficulty: Difficulty;
   onDifficulty: (d: Difficulty) => void;
   songTitle?: string;
+  dirty?: boolean;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -99,7 +101,12 @@ function MenuBar({
         ))}
       </nav>
 
-      {songTitle && <div className="songtitle">{songTitle}</div>}
+      {songTitle && (
+        <div className="songtitle">
+          {songTitle}
+          {dirty && <i className="menubar__dot" title="有未保存的修改" />}
+        </div>
+      )}
 
       <div className="diffs" role="tablist" aria-label="难度">
         {DIFFS.map((d) => (

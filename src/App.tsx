@@ -15,6 +15,7 @@ import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
+import { toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
 import {
   DIFFS,
   emptyChart,
@@ -56,6 +57,34 @@ export default function App() {
   const [quant, setQuant] = useState(16);
   const [difficulty, setDifficulty] = useState<Difficulty>("Hard");
   const [tool, setTool] = useState<Tool>("note");
+  // 选中态（多选，Delete 批量删除）
+  const [selected, setSelected] = useState<string[]>([]);
+  const selectedRef = useRef<string[]>([]);
+  selectedRef.current = selected;
+  // 未保存标记
+  const [dirty, setDirty] = useState(false);
+  // 主题
+  const [linkStyle, setLinkStyle] = useState<{ straight: boolean; arrow: boolean }>({
+    straight: false,
+    arrow: true,
+  });
+  const patchLinkStyle = useCallback((patch: Partial<{ straight: boolean; arrow: boolean }>) => {
+    setLinkStyle((prev) => ({ ...prev, ...patch }));
+  }, []);
+  const [theme, setTheme] = useState<"dark" | "light">(() =>
+    localStorage.getItem("rb-editor.theme") === "light" ? "light" : "dark",
+  );
+  const toggleTheme = useCallback(() => {
+    setTheme((t) => {
+      const next = t === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("rb-editor.theme", next);
+      } catch {
+        /* 忽略 */
+      }
+      return next;
+    });
+  }, []);
   // 新音符的放置参数（飞行时间 / VO / 随机轨）
   const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: true });
   const placeRef = useRef(place);
@@ -153,10 +182,25 @@ export default function App() {
       return;
     }
     lastTouchRef.current = { key, at: now };
+    setDirty(true);
     h.past.push(cloneChart(chartRef.current));
     if (h.past.length > 200) h.past.shift();
     h.future.length = 0;
   }, []);
+
+  const selectNote = useCallback((id: string, additive: boolean) => {
+    setSelected((prev) => toggleSelection(prev, id, additive));
+  }, []);
+  const clearSelection = useCallback(() => setSelected((prev) => (prev.length ? [] : prev)), []);
+  const deleteSelected = useCallback(() => {
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    touch(`rmmany:${ids.join(",")}`);
+    setNotes((prev) => withoutIds(prev, ids));
+    setLinks((prev) => prev.filter((l) => !ids.includes(l.from) && !ids.includes(l.to)));
+    setChains((prev) => withoutIdsInGroups(prev, ids));
+    setSelected([]);
+  }, [touch]);
 
   const undo = useCallback(() => {
     const h = historyRef.current[difficultyRef.current];
@@ -501,6 +545,17 @@ export default function App() {
         shortcutsRef.current.redo();
         return;
       }
+      if (e.code === "Delete" || e.code === "Backspace") {
+        if (selectedRef.current.length) {
+          e.preventDefault();
+          deleteSelected();
+        }
+        return;
+      }
+      if (e.code === "Escape") {
+        clearSelection();
+        return;
+      }
       if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
         e.preventDefault();
         const step = e.shiftKey ? 1000 : 200;
@@ -509,7 +564,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, pause, play, pushNow]);
+  }, [playing, pause, play, pushNow, deleteSelected, clearSelection]);
 
   /** 导入/换难度前先把播放停掉，否则旧的音频时钟会把 now 顶飞 */
   const stopPlayback = useCallback(() => {
@@ -606,6 +661,8 @@ export default function App() {
       });
       audioBytesRef.current = p.bgm ?? null;
       loadPackage(p, difficultyRef.current);
+      setDirty(false);
+      setSelected([]);
       await applyAudio(p.bgm ?? null);
     } catch (err) {
       console.error(err);
@@ -636,6 +693,7 @@ export default function App() {
       audioNameRef.current,
     );
     downloadBytes(bytes, `${songName()}.rbproj`);
+    setDirty(false);
   }, [collectCharts]);
 
   const resetProject = useCallback(() => {
@@ -651,6 +709,8 @@ export default function App() {
       Hard: { past: [], future: [] },
     };
     loadChart(chartsRef.current[difficultyRef.current]);
+    setDirty(false);
+    setSelected([]);
     setWaveform(null);
     setSpectrum(null);
     setDuration(0);
@@ -675,6 +735,8 @@ export default function App() {
         Hard: { past: [], future: [] },
       };
       openDifficulty(difficultyRef.current);
+      setDirty(false);
+      setSelected([]);
       pushNow(0);
       await applyAudio(proj.audio);
     } catch (err) {
@@ -771,7 +833,8 @@ export default function App() {
   );
   const removeNote = useCallback((id: string) => {
     touch(`rm:${id}`);
-    setNotes((prev) => prev.filter((n) => n.id !== id));
+    setNotes((prev) => withoutIds(prev, [id]));
+    setSelected((prev) => withoutIds(prev.map((x) => ({ id: x })), [id]).map((o) => o.id));
     setLinks((prev) => prev.filter((l) => l.from !== id && l.to !== id));
     setChains((prev) => prev.map((g) => g.filter((x) => x !== id)).filter((g) => g.length >= 2));
   }, [touch]);
@@ -899,6 +962,17 @@ export default function App() {
   // 同侧同时押（双压）→ 金色闪烁光环
   const viewNotes = useMemo(() => markSim(notes), [notes]);
 
+  // 有未保存修改时关页面提示
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   // 全局禁用浏览器右键菜单（右键完全由编辑器自己处理）
   useEffect(() => {
     const block = (e: MouseEvent) => e.preventDefault();
@@ -915,12 +989,13 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className="app" data-theme={theme}>
       <MenuBar
         onCommand={onCommand}
         difficulty={difficulty}
         onDifficulty={switchDifficulty}
         songTitle={meta.info.title}
+        dirty={dirty}
       />
 
       <div className="work">
@@ -932,6 +1007,10 @@ export default function App() {
           onReshuffle={reshuffle}
           place={place}
           onPlace={patchPlace}
+          theme={theme}
+          onTheme={toggleTheme}
+          linkStyle={linkStyle}
+          onLinkStyle={patchLinkStyle}
           zoom={zoom}
           onZoom={zoomStep}
           showGrid={showGrid}
@@ -943,6 +1022,11 @@ export default function App() {
           ref={playfieldRef}
           quant={quant}
           notes={viewNotes}
+          selected={selected}
+          onSelect={selectNote}
+          onClearSelection={clearSelection}
+          linkStyle={linkStyle}
+          onLinkStyle={patchLinkStyle}
           chains={chains}
           tool={tool}
           bpmEvents={bpmEvents}

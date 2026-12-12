@@ -1782,3 +1782,59 @@ svg .scroll-y {
   font-family: var(--mono);
   font-size: 11px;
 }
+
+/* 选中态 */
+.note--selected,
+.long.note--selected {
+  outline: 2px solid rgba(120, 210, 255, 0.95);
+  outline-offset: 1px;
+  filter: drop-shadow(0 0 6px rgba(90, 190, 255, 0.6));
+}
+
+/* 音符悬停提示 */
+.note-tip {
+  position: absolute;
+  z-index: 40;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(120, 200, 255, 0.35);
+  background: rgba(10, 16, 24, 0.92);
+  color: #cfe6ff;
+  font-size: 11px;
+  font-family: var(--mono);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* 未保存小圆点 */
+.menubar__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #ffb54a;
+  vertical-align: middle;
+}
+
+/* 亮色主题 */
+.app[data-theme="light"] {
+  --bg: #eef2f7;
+  --panel: #ffffff;
+  --panel-2: #f4f7fb;
+  --line: rgba(20, 40, 70, 0.12);
+  --text: #1b2635;
+  --muted: #5c6c80;
+  color: var(--text);
+}
+.app[data-theme="light"] .field__bg,
+.app[data-theme="light"] .side,
+.app[data-theme="light"] .wavecol {
+  filter: invert(1) hue-rotate(180deg) brightness(1.08) contrast(0.92);
+}
+.app[data-theme="light"] .menubar,
+.app[data-theme="light"] .tools,
+.app[data-theme="light"] .transport--bar {
+  background: #ffffff;
+  color: var(--text);
+}

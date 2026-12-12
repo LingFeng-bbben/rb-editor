@@ -38,6 +38,13 @@ const TOP_GROUP_X: Record<Side, number> = {
 
 const GUTTER_X = PAD + RULER_W + SIDE_W;
 
+function fmtTime(ms: number) {
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const f = Math.floor(ms % 1000);
+  return `${m}:${String(s).padStart(2, "0")}.${String(f).padStart(3, "0")}`;
+}
+
 type Hit = { side: Side; kind: "main" | "top"; lane: number };
 
 function LaneBackground({ side }: { side: Side }) {
@@ -97,6 +104,11 @@ const Playfield = forwardRef<
   nearestBpm: (events: { time: number; bpm: number }[], time: number, tol: number) => { time: number; bpm: number } | null;
   /** 新音符的放置参数 */
   place: { fly: number; vo: boolean; random: boolean };
+  selected: string[];
+  onSelect: (id: string, additive: boolean) => void;
+  onClearSelection: () => void;
+  linkStyle: { straight: boolean; arrow: boolean };
+  onLinkStyle: (patch: Partial<{ straight: boolean; arrow: boolean }>) => void;
     onMakeSlide: (id: string, lane: number, time: number) => void;
     playing: boolean;
     onTogglePlay: () => void;
@@ -142,6 +154,11 @@ const Playfield = forwardRef<
   onRemoveSlideNode,
   nearestBpm,
   place,
+  selected,
+  onSelect,
+  onClearSelection,
+  linkStyle,
+  onLinkStyle,
     onMakeSlide,
     playing,
     onTogglePlay,
@@ -454,6 +471,7 @@ const Playfield = forwardRef<
 
   // 悬停变实线：命中范围和右键删除一致（都用 idAt 取到音符元素），另外允许直接指向连线
   const [hoverLinks, setHoverLinks] = useState<string[]>([]);
+  const [hoverTip, setHoverTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const hoverKey = hoverLinks.join("|");
 
   const linkKey = (l: { from: string; to: string }) => `${l.from}-${l.to}`;
@@ -501,6 +519,24 @@ const Playfield = forwardRef<
     return best;
   };
 
+  const syncTip = (e: React.MouseEvent) => {
+    const n = noteById.get(idAt(e) ?? "");
+    if (!n) {
+      if (hoverTip) setHoverTip(null);
+      return;
+    }
+    const el = fieldRef.current!;
+    const rect = el.getBoundingClientRect();
+    const text = `${n.side === "red" ? "1P" : "2P"} 轨道 ${n.lane + 1} · ${fmtTime(n.time)}${
+      n.kind === "long" ? " · 长按 " + Math.round(n.longTime ?? 0) + "ms" : ""
+    }${n.kind === "slide" ? " · slide" : ""}${n.top ? " · 上排" : ""}${n.random ? " · 随机" : ""}`;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (!hoverTip || hoverTip.text !== text || Math.abs(hoverTip.x - x) > 6 || Math.abs(hoverTip.y - y) > 6) {
+      setHoverTip({ x, y, text });
+    }
+  };
+
   const syncHover = (e: React.MouseEvent) => {
     if (tool !== "reflect") {
       if (hoverLinks.length) setHoverLinks([]);
@@ -539,7 +575,11 @@ const Playfield = forwardRef<
     const id = idAt(e);
 
     if (tool === "note") {
-      if (id) return; // 点到已有音符就不新建
+      if (id) {
+        onSelect(id, e.shiftKey);
+        return; // 点到已有音符：选中，不新建
+      }
+      onClearSelection();
       const newId = `e${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
       onAddNote({
         id: newId,
@@ -604,6 +644,7 @@ const Playfield = forwardRef<
     const rect = fieldRef.current!.getBoundingClientRect();
     const y = e.clientY - rect.top;
     syncHover(e);
+    syncTip(e);
 
     // 反射：选好源之后，连线跟着鼠标走
     if (tool === "reflect" && pendingSource) {
@@ -753,8 +794,8 @@ const Playfield = forwardRef<
           <span className="wavecol__label">AUDIO</span>
         </div>
 
-        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} />
-        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} />
+        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} />
+        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} />
 
         <div className="bpm-layer scroll-y">
           {bpmLines.map((b) => (
@@ -791,7 +832,7 @@ const Playfield = forwardRef<
                 <path
                   d={`M ${a.x} ${a.y} Q ${mx} ${my} ${pendingPos.x} ${pendingPos.y}`}
                   className="linkpath linkpath--preview"
-                  markerEnd="url(#rb-arrow)"
+                  markerEnd={linkStyle.arrow ? "url(#rb-arrow)" : undefined}
                 />
               );
             })()}
@@ -803,15 +844,25 @@ const Playfield = forwardRef<
               return (
                 <path
                   key={`${l.from}-${l.to}`}
-                  d={`M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`}
+                  d={
+                    linkStyle.straight
+                      ? `M ${a.x} ${a.y} L ${b.x} ${b.y}`
+                      : `M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`
+                  }
                   className={`linkpath${hoverLinks.includes(linkKey(l)) ? " is-solid" : ""}`}
-                  markerEnd="url(#rb-arrow)"
+                  markerEnd={linkStyle.arrow ? "url(#rb-arrow)" : undefined}
                 />
               );
             })}
           </g>
         </svg>
         </div>
+        )}
+
+        {hoverTip && (
+          <div className="note-tip" style={{ left: hoverTip.x + 14, top: hoverTip.y + 16 }}>
+            {hoverTip.text}
+          </div>
         )}
 
         {bandRect && (

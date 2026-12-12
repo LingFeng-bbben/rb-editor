@@ -1,5 +1,6 @@
 import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
 import type { ChartData, Difficulty, ProjectMeta } from "../project";
+import type { MNote } from "../mock";
 import { DIFFS, emptyChart } from "../project";
 import type { RbInfo } from "./package";
 
@@ -42,11 +43,34 @@ export function saveProjectFile(
   return zipSync(entries, { level: 0 });
 }
 
+/** 把任意版本的工程 JSON 迁到当前结构（缺字段补默认值） */
+export function migrateProject(data: unknown): ProjectFile {
+  const raw = (data ?? {}) as Partial<ProjectFile> & { charts?: Record<string, unknown> };
+  const charts = {} as Record<Difficulty, ChartData>;
+  for (const d of DIFFS) {
+    const c = (raw.charts ?? {})[d] as Partial<ChartData> | undefined;
+    charts[d] = {
+      notes: (c?.notes as MNote[] | undefined) ?? [],
+      chains: c?.chains ?? [],
+      bpmEvents: c?.bpmEvents?.length ? c.bpmEvents : [{ time: 0, bpm: 150 }],
+      links: c?.links ?? [],
+      version: c?.version ?? 14,
+      flyTime: c?.flyTime ?? 2400,
+    };
+  }
+  return {
+    version: 1,
+    meta: { info: raw.meta?.info ?? {} },
+    charts,
+    audioName: raw.audioName ?? null,
+  };
+}
+
 export function loadProjectFile(bytes: Uint8Array): LoadedProject {
   const files = unzipSync(bytes);
   const json = files[JSON_NAME];
   if (!json) throw new Error("不是 .rbproj 工程文件");
-  const data = JSON.parse(strFromU8(json)) as ProjectFile;
+  const data = migrateProject(JSON.parse(strFromU8(json)));
   const charts = {} as Record<Difficulty, ChartData>;
   for (const d of DIFFS) {
     const c = data.charts?.[d];

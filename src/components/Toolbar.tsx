@@ -33,6 +33,10 @@ function Toolbar({
   onReshuffle,
   place,
   onPlace,
+  theme,
+  onTheme,
+  linkStyle,
+  onLinkStyle,
   zoom,
   onZoom,
   showGrid,
@@ -47,6 +51,10 @@ function Toolbar({
   onReshuffle: () => void;
   place: Placement;
   onPlace: (patch: Partial<Placement>) => void;
+  theme: "dark" | "light";
+  onTheme: () => void;
+  linkStyle: { straight: boolean; arrow: boolean };
+  onLinkStyle: (patch: Partial<{ straight: boolean; arrow: boolean }>) => void;
   zoom: number;
   onZoom: (dir: number) => void;
   showGrid: boolean;
@@ -166,6 +174,15 @@ function Toolbar({
         </div>
         <div onClick={() => onHitSound(!hitSound)}>
           <Check on={hitSound} label="判定线打击音" />
+        </div>
+        <div onClick={onTheme}>
+          <Check on={theme === "light"} label="亮色主题" />
+        </div>
+        <div onClick={() => onLinkStyle({ straight: !linkStyle.straight })}>
+          <Check on={linkStyle.straight} label="反射连线用直线" />
+        </div>
+        <div onClick={() => onLinkStyle({ arrow: !linkStyle.arrow })}>
+          <Check on={linkStyle.arrow} label="反射连线带箭头" />
         </div>
       </section>
 
