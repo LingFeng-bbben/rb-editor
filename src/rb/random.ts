@@ -23,7 +23,6 @@ export function assignRandomLanes(notes: MNote[], seed: number): MNote[] {
 
   for (const side of ["red", "blue"] as const) {
     const mine = out.filter((n) => n.side === side);
-    // 已占用的区间
     const busy: { lane: number; start: number; end: number }[] = [];
     for (const n of mine) {
       if (!n.random) busy.push({ lane: n.lane, start: n.time - 40, end: n.time + spanOf(n) });
@@ -33,21 +32,17 @@ export function assignRandomLanes(notes: MNote[], seed: number): MNote[] {
     for (const n of randoms) {
       const start = n.time - 40;
       const end = n.time + spanOf(n);
-      const free: number[] = [];
+      // 每条轨道的冲突数，取冲突最少的那些随机挑一条
+      const conflicts = new Array(7).fill(0) as number[];
+      for (const b of busy) {
+        if (start < b.end && end > b.start) conflicts[b.lane] += 1;
+      }
+      const minConflict = Math.min(...conflicts);
+      const candidates: number[] = [];
       for (let lane = 0; lane < 7; lane++) {
-        const hit = busy.some((b) => b.lane === lane && start < b.end && end > b.start);
-        if (!hit) free.push(lane);
+        if (conflicts[lane] === minConflict) candidates.push(lane);
       }
-      let lane: number;
-      if (free.length) {
-        lane = free[Math.floor(rnd() * free.length)];
-      } else {
-        // 全占满：挑当前最空闲的轨道
-        const load = new Map<number, number>();
-        for (let l = 0; l < 7; l++) load.set(l, 0);
-        for (const b of busy) if (start < b.end && end > b.start) load.set(b.lane, (load.get(b.lane) ?? 0) + 1);
-        lane = [...load.entries()].sort((a, b) => a[1] - b[1])[0][0];
-      }
+      const lane = candidates[Math.floor(rnd() * candidates.length) % candidates.length];
       n.lane = lane;
       busy.push({ lane, start, end });
     }

@@ -975,6 +975,20 @@ button {
   pointer-events: none;
 }
 
+/* hold 头的双压光环：挂在 head 上，和普通音符同一个光圈 */
+.long.note--sim .long__head::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  background: url("/assets/parts/ring_gold.png") center / contain no-repeat;
+  animation: simPulse 1.1s ease-in-out infinite;
+  pointer-events: none;
+}
+
 @keyframes simPulse {
   0%,
   100% {
