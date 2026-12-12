@@ -487,6 +487,7 @@ const Playfield = forwardRef<
   };
 
   const [pendingSource, setPendingSource] = useState<string | null>(null);
+  const [pendingPos, setPendingPos] = useState<{ x: number; y: number } | null>(null);
   const [slideStart, setSlideStart] = useState<{ id: string; lane: number } | null>(null);
   const holdRef = useRef<{ id: string; startTime: number } | null>(null);
 
@@ -540,6 +541,7 @@ const Playfield = forwardRef<
       const toId = a.time <= b.time ? id : pendingSource;
       onAddLink(fromId, toId);
       setPendingSource(null);
+      setPendingPos(null);
     } else if (tool === "slide") {
       if (!slideStart) {
         if (!id) return; // 第一次必须点在某颗音符上
@@ -553,8 +555,14 @@ const Playfield = forwardRef<
   };
 
   const onMouseMove = (e: React.MouseEvent) => {
-    const y = e.clientY - fieldRef.current!.getBoundingClientRect().top;
+    const rect = fieldRef.current!.getBoundingClientRect();
+    const y = e.clientY - rect.top;
     syncHover(e);
+
+    // 反射：选好源之后，连线跟着鼠标走
+    if (tool === "reflect" && pendingSource) {
+      setPendingPos({ x: e.clientX - rect.left, y: y - nowRef.current * pxPerMs() });
+    }
 
     if (dragRef.current) {
       const d = dragRef.current;
@@ -599,6 +607,12 @@ const Playfield = forwardRef<
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    // 反射工具：正在连线时，右键优先取消
+    if (tool === "reflect" && pendingSource) {
+      setPendingSource(null);
+      setPendingPos(null);
+      return;
+    }
     // 反射工具：只删当前亮起的连线，绝不删音符
     if (tool === "reflect") {
       const id = idAt(e);
@@ -644,7 +658,10 @@ const Playfield = forwardRef<
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
         onMouseUp={finishDrag}
-        onMouseLeave={() => dragRef.current && finishDrag()}
+        onMouseLeave={() => {
+          if (dragRef.current) finishDrag();
+          setPendingPos(null);
+        }}
         onContextMenu={onContextMenu}
       >
         <div className="field__bg" style={{ top: HEADER_H }}>
@@ -703,6 +720,20 @@ const Playfield = forwardRef<
             </marker>
           </defs>
           <g>
+            {pendingSource && pendingPos && (() => {
+              const a = point(pendingSource);
+              const mx = (a.x + pendingPos.x) / 2;
+              const my =
+                (a.y + pendingPos.y) / 2 -
+                Math.min(46, Math.abs(a.x - pendingPos.x) * 0.12 + 18);
+              return (
+                <path
+                  d={`M ${a.x} ${a.y} Q ${mx} ${my} ${pendingPos.x} ${pendingPos.y}`}
+                  className="linkpath linkpath--preview"
+                  markerEnd="url(#rb-arrow)"
+                />
+              );
+            })()}
             {links.map((l) => {
               const a = point(l.from);
               const b = point(l.to);

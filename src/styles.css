@@ -1206,6 +1206,14 @@ button {
 }
 
 /* 悬停到音符或连线上 → 变成实线 */
+/* 连线预览：跟着鼠标走，比正式连线更亮 */
+.linkpath--preview {
+  stroke-dasharray: 3 4;
+  stroke-width: 1.4;
+  opacity: 0.95;
+  stroke: #ffd27a;
+}
+
 .linkpath.is-solid {
   stroke-dasharray: none;
   stroke-width: 1.6;
