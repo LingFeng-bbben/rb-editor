@@ -1,4 +1,5 @@
 import { LINKS, type MNote } from "../mock";
+import { noteVisible } from "../notes";
 import {
   HEADER_H,
   MAIN_LANE_W,
@@ -138,13 +139,9 @@ export default function SideTrack({
           { k: "top", i: 0 },
         ];
 
-  const mine = notes.filter(
-    (n) =>
-      n.side === side &&
-      n.time >= range.from &&
-      n.time <= range.to &&
-      (n.kind !== "long" || n.time + (n.longTime ?? 0) >= range.from),
-  );
+  // 池化：按整段区间判断可见，超长 hold 不会因为头在窗口外被裁掉
+  const mine = notes.filter((n) => n.side === side && noteVisible(n, range));
+
   // 音符容器从表头下方开始，坐标要减去 HEADER_H
   const y0 = judgeY - HEADER_H;
 
