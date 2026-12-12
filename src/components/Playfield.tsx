@@ -374,7 +374,8 @@ const Playfield = forwardRef<
     return set;
   }, [links]);
 
-  const targetIds = useMemo(() => new Set(links.map((l) => l.to)), [links]);
+  // 黄色标记给连线的起点（第一个、第二个…），终点（最后一个）不标
+  const targetIds = useMemo(() => new Set(links.map((l) => l.from)), [links]);
 
   const noteById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
 
