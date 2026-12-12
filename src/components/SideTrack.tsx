@@ -36,7 +36,7 @@ function NoteGlyph({ n, judgeY }: { n: MNote; judgeY: number }) {
     const yTail = yFor(n.time + (n.longTime ?? 0), judgeY, 0);
     return (
       <div
-        className={`long long--${n.side}${n.top ? " long--top" : ""}`}
+        className={`long long--${n.side}${n.top ? " long--top" : ""}${n.random ? " note--random" : ""}`}
         data-id={n.id}
         style={{ left: x, top: yTail, height: Math.max(14, y - yTail) }}
       >
