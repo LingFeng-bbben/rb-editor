@@ -1,4 +1,6 @@
 /** 网格生成：纯函数，方便单测 */
+import { PX_PER_BEAT } from "./geometry";
+
 export interface GridLine {
   y: number;
   kind: "bar" | "beat" | "sub";
@@ -27,8 +29,6 @@ export interface GridOptions {
   /** 曲子结束时间，用来兜住最后一段 */
   endTime: number;
 }
-
-const PX_PER_BEAT = 76;
 
 export function buildGrid(o: GridOptions): { lines: GridLine[]; bars: GridBar[] } {
   const lines: GridLine[] = [];

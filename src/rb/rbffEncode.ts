@@ -1,9 +1,11 @@
-import type { ChartData, Difficulty } from "../project";
-import { DIFFS } from "../project";
+import type { ChartData } from "../project";
+import { clamp } from "../util";
 
 const MAGIC = new Uint8Array([0x52, 0x42, 0x46, 0x46]); // RBFF
 
 const u8 = (v: number) => v & 0xff;
+const MAX_NOTES = 0xffff;
+const MAX_U16 = 0xffff;
 
 class Writer {
   buf = new Uint8Array(1024);
@@ -32,9 +34,6 @@ class Writer {
     this.buf[this.len++] = u8(v);
     this.buf[this.len++] = u8(v >> 8);
   }
-  i16(v: number) {
-    this.u16(v < 0 ? v + 0x10000 : v);
-  }
   u32(v: number) {
     this.grow(4);
     this.buf[this.len++] = u8(v);
@@ -48,8 +47,7 @@ class Writer {
   f32(v: number) {
     const tmp = new DataView(new ArrayBuffer(4));
     tmp.setFloat32(0, v, true);
-    const b = new Uint8Array(tmp.buffer);
-    this.bytes(b);
+    this.bytes(new Uint8Array(tmp.buffer));
   }
   zeros(n: number) {
     this.grow(n);
@@ -64,28 +62,42 @@ class Writer {
 /**
  * 把编辑器的 ChartData 编码成 RBFF 二进制。
  * 布局：44 字节头 → 音符记录 → BPM 事件（36 字节/条）→ slide 表（16 字节/条）
+ *
+ * 和客户端实测对齐的几条规则（见 docs/rb-notes.md）：
+ * - chain 块：last/next 是链内前后音符的编号，seg 是链内序号，time = 下一颗的 hit - 本颗的 hit
+ * - fromNote：本音符的反射源（reflectNote[] 的反向），没有就是 0xFFFF
+ * - sameTimeReflects / flags 的 0x02、0x40、0x80 位：导入时保留，导出时原样回写
  */
 export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Array {
   const notes = [...chart.notes].sort((a, b) => a.time - b.time);
+  if (notes.length > MAX_NOTES) {
+    throw new Error(`音符数量超过 ${MAX_NOTES}（当前 ${notes.length}），客户端格式放不下`);
+  }
   const indexOf = new Map<string, number>();
   notes.forEach((n, i) => indexOf.set(n.id, i));
 
   const slides: { number: number; seg: number; lane: number; time: number; fly: number }[] = [];
   const flyOf = (n: { fly?: number }) => Math.max(1, Math.round(n.fly ?? chart.flyTime ?? 2400));
 
-  // 链：给每颗音符算出 last / next
-  const chainLast = new Map<string, number>();
-  const chainNext = new Map<string, number>();
+  // 链：给每颗音符算出 last / next / seg / time
+  const chainLast = new Map<number, number>();
+  const chainNext = new Map<number, number>();
+  const chainSeg = new Map<number, number>();
   for (const group of chart.chains) {
-    const nums = group.map((id) => indexOf.get(id)).filter((v): v is number => v !== undefined);
+    const nums = group
+      .map((id) => indexOf.get(id))
+      .filter((v): v is number => v !== undefined)
+      .sort((a, b) => notes[a].time - notes[b].time);
     for (let i = 0; i < nums.length; i++) {
-      chainLast.set(String(nums[i]), i > 0 ? nums[i - 1] : 0xffff);
-      chainNext.set(String(nums[i]), i + 1 < nums.length ? nums[i + 1] : 0xffff);
+      chainLast.set(nums[i], i > 0 ? nums[i - 1] : 0xffff);
+      chainNext.set(nums[i], i + 1 < nums.length ? nums[i + 1] : 0xffff);
+      chainSeg.set(nums[i], i);
     }
   }
 
-  // 反射目标（按编号）
+  // 反射：源和目标都按编号记录
   const reflectOf = new Map<number, number[]>();
+  const fromOf = new Map<number, number>();
   for (const l of chart.links) {
     const from = indexOf.get(l.from);
     const to = indexOf.get(l.to);
@@ -93,6 +105,7 @@ export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Ar
     const arr = reflectOf.get(from) ?? [];
     arr.push(to);
     reflectOf.set(from, arr);
+    if (!fromOf.has(to)) fromOf.set(to, from);
   }
 
   const w = new Writer();
@@ -111,8 +124,7 @@ export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Ar
   // free_count = spawn < 1 的音符数（没有时直接放开的那些）
   let freeCount = 0;
   for (const n of notes) {
-    const fly = Math.max(1, Math.round((n as unknown as { fly?: number }).fly ?? chart.flyTime ?? 2400));
-    if (Math.round(n.time) - fly < 1) freeCount++;
+    if (Math.round(n.time) - flyOf(n) < 1) freeCount++;
   }
   w.u16(notes.length); // 28
   w.u16(bpmCount); // 30
@@ -124,7 +136,7 @@ export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Ar
 
   // ── 音符记录 ──
   notes.forEach((n, i) => {
-    const fly = flyOf(n as unknown as { fly?: number });
+    const fly = flyOf(n);
     const hit = Math.round(n.time);
     const spawn = hit - fly;
     const reflect = reflectOf.get(i) ?? [];
@@ -136,23 +148,22 @@ export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Ar
     w.i32(spawn);
     w.u32(fly);
     w.u16(i);
-    w.u16(0xffff); // fromNote
+    w.u16(fromOf.get(i) ?? 0xffff); // fromNote = 反射源
     w.u16(reflect.length);
     for (const r of reflect) w.u16(r);
-    w.u8(0); // sameTimeReflects
+    w.u8(n.raw?.sameTimeReflects ?? 0);
     w.u8(n.side === "red" ? 0 : 1);
     w.u8(n.top ? 1 : 0);
     w.u8(type);
-    w.u16(n.kind === "long" ? Math.round(n.longTime ?? 0) : 0);
-    w.u16(pos < 0 ? 0xffff : pos);
+    w.u16(n.kind === "long" ? clamp(Math.round(n.longTime ?? 0), 0, MAX_U16) : 0);
+    w.u16(clamp(pos, 0, MAX_U16));
     w.u16(n.vo ? 2 : 0);
     w.u16(0);
-    const last = chainLast.get(String(i));
-    const next = chainNext.get(String(i));
+    const last = chainLast.get(i);
+    const next = chainNext.get(i);
     const inChain = last !== undefined || next !== undefined;
-    // flags：0x04 常规 + 0x10，链加 0x08，反射源加 0x20，plain 加 0x01
-    // 官方谱里 0x20 = 有 reflectNote[]（Just Reflec 源），不写的话客户端不会把它当反射源
-    let flags = 0x14;
+    // flags：0x04 常规 + 0x10，链加 0x08，反射源加 0x20，plain 加 0x01，剩下的位原样保留
+    let flags = 0x14 | (n.raw?.extraFlags ?? 0);
     if (inChain) flags |= 0x08;
     if (reflect.length) flags |= 0x20;
     if (n.plain) flags |= 0x01;
@@ -162,11 +173,13 @@ export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Ar
     w.u16(0);
     w.u32(0);
     if (inChain) {
+      const nextIdx = next !== undefined && next !== 0xffff ? next : undefined;
+      const nextTime = nextIdx !== undefined ? Math.round(notes[nextIdx].time - hit) : 0;
       w.u16(last ?? 0xffff);
       w.u16(next ?? 0xffff);
-      w.u8(2); // seg
+      w.u8(chainSeg.get(i) ?? 0); // seg = 链内序号
       w.u8(0);
-      w.u16(0); // time（段内时间，客户端按顺序播放不依赖）
+      w.u16(clamp(nextTime, 0, MAX_U16)); // time = 到下一颗的间隔
       w.zeros(4);
     }
 
@@ -213,6 +226,3 @@ export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Ar
   dv.setUint16(slideCountAt, slides.length, true);
   return out;
 }
-
-export type { ChartData, Difficulty };
-export { DIFFS };

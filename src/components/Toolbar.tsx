@@ -1,12 +1,10 @@
-import { memo, useState } from "react";
+import { memo } from "react";
 
 export interface Placement {
   /** 飞行时间 ms */
   fly: number;
   /** VO 入场（斜着下落） */
   vo: boolean;
-  /** VO 入场方向 0–6 */
-  voDir: number;
   /** 随机轨道 */
   random: boolean;
 }

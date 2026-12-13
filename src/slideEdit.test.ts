@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appendSlideNode, findSlideNode, removeSlideNode, slideNodes } from "./slideEdit";
-import type { MNote } from "./mock";
+import type { MNote } from "./project";
 
 function slide(): MNote {
   return {

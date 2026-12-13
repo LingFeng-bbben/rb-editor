@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { migrateProject } from "./projFile";
+import { loadProjectFile, migrateProject, saveProjectFile } from "./projFile";
+import { emptyChart, type ChartData, type Difficulty } from "../project";
 
 describe("工程文件版本迁移", () => {
   it("空数据也能补成完整结构", () => {
     const p = migrateProject({});
-    expect(p.version).toBe(1);
+    expect(p.version).toBe(2);
     expect(Object.keys(p.charts).sort()).toEqual(["Basic", "Hard", "Medium"]);
     expect(p.charts.Hard.bpmEvents).toEqual([{ time: 0, bpm: 150 }]);
     expect(p.charts.Hard.flyTime).toBe(2400);
     expect(p.meta.info).toEqual({});
+    expect(p.keyName).toBe("K1");
   });
 
   it("旧版本缺字段时补默认值，不丢已有音符", () => {
@@ -43,5 +45,35 @@ describe("工程文件版本迁移", () => {
     expect(p.charts.Basic.flyTime).toBe(3000);
     expect(p.charts.Basic.links).toHaveLength(1);
     expect(p.meta.info.title).toBe("T");
+  });
+});
+
+describe("工程文件打包 / 读取", () => {
+  it("谱面、封面、音频、原始条目都能带回来", () => {
+    const charts = {} as Record<Difficulty, ChartData>;
+    for (const d of ["Basic", "Medium", "Hard"] as Difficulty[]) charts[d] = emptyChart();
+    charts.Hard.notes = [{ id: "n1", side: "red", lane: 2, time: 1000, kind: "note" }];
+
+    const base = {
+      pre: new Uint8Array([1, 2, 3]),
+      title_b: new Uint8Array([4, 5]),
+    };
+    const bytes = saveProjectFile(
+      { info: { id: 100000101, title: "T" }, cover: new Uint8Array([9, 9, 9]) },
+      charts,
+      new Uint8Array([7, 7]),
+      "bgm.m4a",
+      base,
+      "K2",
+    );
+    const out = loadProjectFile(bytes);
+    expect(out.meta.info.id).toBe(100000101);
+    expect(out.meta.cover).toEqual(new Uint8Array([9, 9, 9]));
+    expect(out.audio).toEqual(new Uint8Array([7, 7]));
+    expect(out.audioName).toBe("bgm.m4a");
+    expect(out.keyName).toBe("K2");
+    expect(out.base.pre).toEqual(new Uint8Array([1, 2, 3]));
+    expect(out.base.title_b).toEqual(new Uint8Array([4, 5]));
+    expect(out.charts.Hard.notes[0].lane).toBe(2);
   });
 });

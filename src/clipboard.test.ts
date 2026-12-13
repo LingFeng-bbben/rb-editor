@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { copyNotes, pasteNotes } from "./clipboard";
-import type { MNote } from "./mock";
+import type { MNote } from "./project";
 
 function note(over: Partial<MNote>): MNote {
   return { id: "a", side: "red", lane: 0, time: 1000, kind: "note", ...over } as MNote;
@@ -73,5 +73,29 @@ describe("pasteNotes", () => {
       { lane: 4, time: 4200 },
     ]);
     expect(out.notes[0].slideTo).toEqual({ lane: 4, time: 4200 });
+  });
+
+  it("slideTo 也会被夹在 0..6（和 slidePath 一致）", () => {
+    const s = note({
+      id: "s",
+      kind: "slide",
+      lane: 5,
+      slidePath: [
+        { lane: 5, time: 1000 },
+        { lane: 6, time: 1200 },
+      ],
+      slideTo: { lane: 6, time: 1200 },
+    });
+    const c = copyNotes([s], ["s"], [], [])!;
+    const out = pasteNotes(c, 0, () => "z", 10);
+    expect(out.notes[0].slidePath!.map((p) => p.lane)).toEqual([6, 6]);
+    expect(out.notes[0].slideTo!.lane).toBe(6);
+  });
+
+  it("上排音符平移后夹在 0..2", () => {
+    const top = note({ id: "t", top: true, lane: 1 });
+    const c = copyNotes([top], ["t"], [], [])!;
+    const out = pasteNotes(c, 0, () => "u", 2);
+    expect(out.notes[0].lane).toBe(2);
   });
 });

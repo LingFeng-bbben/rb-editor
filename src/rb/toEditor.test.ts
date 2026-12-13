@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { markSim, chartChains, chartToNotes } from "./toEditor";
+import { encodeRbff } from "./rbffEncode";
+import { parseRbff } from "./rbff";
+import type { ChartData } from "../project";
 import type { RbChart, RbNote } from "./rbff";
-import type { MNote } from "../mock";
+import type { MNote } from "../project";
 
 function note(over: Partial<MNote>): MNote {
   return {
@@ -174,5 +177,46 @@ describe("slide 路径时间", () => {
     expect(s0.slidePath!.map((p) => p.time)).toEqual([3000, 3187, 3375, 3562]);
     expect(s0.slidePath!.map((p) => p.lane)).toEqual([3, 5, 2, 4]);
     expect(s0.slidePath!.every((p) => p.time >= s0.time)).toBe(true); // 路径只在音符前方
+  });
+});
+
+describe("编码 → 解析 → 编辑器 往返", () => {
+  function chartOf(notes: MNote[]): ChartData {
+    return {
+      notes,
+      chains: [],
+      bpmEvents: [{ time: 0, bpm: 150 }],
+      links: [],
+      version: 14,
+      flyTime: 2400,
+    };
+  }
+
+  it("没有随机音符的谱面，往返后仍然是固定轨道（不会全变随机）", () => {
+    const source = chartOf([
+      note({ id: "a", lane: 1, time: 1000 }),
+      note({ id: "b", lane: 4, time: 2000, side: "blue" }),
+      note({ id: "c", lane: 2, time: 3000 }),
+    ]);
+    const back = chartToNotes(parseRbff(encodeRbff(source, { endTime: 8000 })), 1);
+    expect(back.map((n) => n.random)).toEqual([false, false, false]);
+    expect(back.map((n) => n.lane)).toEqual([1, 4, 2]);
+  });
+
+  it("每个音符自己的 flyTime 会被保留", () => {
+    const source = chartOf([
+      note({ id: "a", lane: 1, time: 3000, fly: 1800 }),
+      note({ id: "b", lane: 4, time: 5000, side: "blue", fly: 3000 }),
+    ]);
+    const back = chartToNotes(parseRbff(encodeRbff(source, { endTime: 9000 })), 1);
+    expect(back.map((n) => n.fly)).toEqual([1800, 3000]);
+  });
+
+  it("sameTimeReflects 与 flags 的额外位会保留", () => {
+    const source = chartOf([
+      note({ id: "a", lane: 1, time: 1000, raw: { sameTimeReflects: 3, extraFlags: 0x42 } }),
+    ]);
+    const back = chartToNotes(parseRbff(encodeRbff(source, { endTime: 4000 })), 1);
+    expect(back[0].raw).toEqual({ sameTimeReflects: 3, extraFlags: 0x42 });
   });
 });

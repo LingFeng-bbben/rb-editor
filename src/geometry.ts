@@ -1,11 +1,10 @@
-// 纯几何常量：草稿阶段只用来摆位，之后的时间→像素换算也放这里
+// 纯几何常量与时间↔像素换算
+/** 网格/像素比例的参考 BPM（100% 时 76px/拍按这个 BPM 折算成 px/ms） */
 export const BPM = 175;
 export const BEAT_MS = 60000 / BPM;
 export const PX_PER_BEAT = 76;
 export const PX_PER_MS = PX_PER_BEAT / BEAT_MS;
 
-/** 草稿里固定一个“当前播放位置”，方便摆样例音符 */
-export const NOW = 8000;
 /** 判定线距轨道底部的像素 */
 export const JUDGE_GAP = 62;
 /** 轨道表头高度 */
@@ -22,8 +21,6 @@ export const SIDE_W = MAIN_LANE_W * 7 + TOP_GAP + TOP_LANE_W * 3;
 export const FIELD_W = PAD * 2 + RULER_W + SIDE_W * 2 + GUTTER_W;
 
 export type Side = "red" | "blue";
-
-export const SIDE_LABEL: Record<Side, string> = { red: "1P · 红", blue: "2P · 蓝" };
 
 /** 单侧左边缘的 x */
 export function sideX(side: Side) {
@@ -49,19 +46,12 @@ export function setZoom(z: number) {
   zoom = Math.min(4, Math.max(0.25, z));
 }
 
-export function getZoom() {
-  return zoom;
-}
-
 /** 当前缩放下的 毫秒 → 像素 */
 export function pxPerMs() {
   return (PX_PER_BEAT * zoom) / BEAT_MS;
 }
 
-export function yFor(time: number, judgeY: number, now = NOW) {
+/** 时间 → 屏幕 y（judgeY 是判定线的 y；now 是当前播放头时间） */
+export function yFor(time: number, judgeY: number, now: number) {
   return judgeY - (time - now) * pxPerMs();
-}
-
-export function timeFor(y: number, judgeY: number, now = NOW) {
-  return now + (judgeY - y) / pxPerMs();
 }

@@ -1,7 +1,6 @@
 /* rbplus 自定义 Blowfish 变体（移植自 rbplus-rb-format/csharp/RbDecrypt.cs） */
 import { T } from "./blowfishTable";
 
-const MASK = 0xffffffff;
 const IV = new Uint8Array([0xe3, 0x66, 0x31, 0xda, 0x2c, 0x85, 0xa0, 0x64]);
 
 function be32(d: Uint8Array, o: number) {

@@ -34,25 +34,24 @@ const CHART_ENTRIES: [keyof RbPackage["charts"], string][] = [
   ["Hard", "note_har"],
 ];
 
-function dec(buf: Uint8Array, key: Uint8Array) {
-  return decryptEntry(buf, key);
-}
-
 function isRbff(b: Uint8Array) {
   return b.length > 4 && b[0] === 0x52 && b[1] === 0x42 && b[2] === 0x46 && b[3] === 0x46;
 }
 
+/** 只解析平铺的 <key>/<value> 结构，遇到嵌套结构就跳过 */
 export function parseInfo(xml: string): Partial<RbInfo> {
   const doc = new DOMParser().parseFromString(xml, "text/xml");
   const dict = doc.querySelector("plist > dict");
   if (!dict) return {};
   const out: Record<string, string> = {};
   const children = Array.from(dict.children);
-  for (let i = 0; i < children.length - 1; i++) {
+  for (let i = 0; i < children.length; i++) {
     const key = children[i];
     if (key.tagName !== "key") continue;
     const val = children[i + 1];
+    if (!val || val.tagName === "key") continue;
     out[key.textContent ?? ""] = val.textContent ?? "";
+    i++;
   }
   const num = (k: string) => (out[k] ? parseInt(out[k], 10) : undefined);
   return {
@@ -76,7 +75,7 @@ export function parseInfo(xml: string): Partial<RbInfo> {
 export function loadRbPackage(file: File): Promise<RbPackage> {
   return file.arrayBuffer().then((ab) => {
     const raw = unzipSync(new Uint8Array(ab));
-    const names = Object.keys(raw);
+    const names = Object.keys(raw).filter((n) => !n.endsWith("/"));
 
     // 找能解出 RBFF 的 key
     let keyName = "";
@@ -86,7 +85,7 @@ export function loadRbPackage(file: File): Promise<RbPackage> {
         const blob = raw[entry];
         if (!blob) continue;
         try {
-          if (isRbff(dec(blob, candidate.key))) {
+          if (isRbff(decryptEntry(blob, candidate.key))) {
             key = candidate.key;
             keyName = candidate.name;
             break outer;
@@ -98,8 +97,15 @@ export function loadRbPackage(file: File): Promise<RbPackage> {
     }
     if (!key) throw new Error("没有匹配的 key，可能不是 RB plus 的 .rb 包");
 
+    // 单个条目解不开（目录项、未加密文件、第三方文件）不该让整包失败
     const entries: Record<string, Uint8Array> = {};
-    for (const name of names) entries[name] = dec(raw[name], key);
+    for (const name of names) {
+      try {
+        entries[name] = decryptEntry(raw[name], key);
+      } catch {
+        /* 保留加密原样，交给导出时原样复制 */
+      }
+    }
 
     const charts: RbPackage["charts"] = {};
     for (const [diff, entry] of CHART_ENTRIES) {
@@ -121,7 +127,7 @@ export function loadRbPackage(file: File): Promise<RbPackage> {
       keyName,
       bgm: entries.bgm ?? null,
       cover: entries.artwork ?? null,
-      entryNames: names.sort(),
+      entryNames: names.slice().sort(),
       raw,
     };
   });

@@ -2,14 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuBar, { type Command, type Difficulty } from "./components/MenuBar";
 import Toolbar, { type Tool, type Placement } from "./components/Toolbar";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
-import { CoverDialog, ExportDialog, PreviewDialog, SongInfoDialog } from "./components/Dialogs";
-import { NOTES, CHAINS, type MNote } from "./mock";
-import { NOW, pxPerMs, setZoom } from "./geometry";
+import { CoverDialog, ExportDialog, SongInfoDialog } from "./components/Dialogs";
+import { pxPerMs, setZoom } from "./geometry";
 import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
-import type { RbChart } from "./rb/rbff";
-import { exportPackage } from "./rb/exportRb";
+import { exportPackage, COPY_ONLY_ENTRIES } from "./rb/exportRb";
 import { hasError, validateChart, type Issue } from "./rb/validate";
 import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
@@ -17,42 +15,41 @@ import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { assignRandomLanes } from "./rb/random";
 import { nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
-import { toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
+import { addChain, toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
 import { copyNotes, pasteNotes, type Clip } from "./clipboard";
+import { bytesToBlob, downloadBytes, isEditableTarget } from "./util";
 import {
   DIFFS,
   emptyChart,
   cloneChart,
+  commonFly,
   type ChartData,
+  type MNote,
   type ProjectMeta,
 } from "./project";
 
-type DialogKind = "song" | "cover" | "preview" | "export" | null;
+type DialogKind = "song" | "cover" | "export" | null;
 
-const initialDialog = new URLSearchParams(location.search).get("dialog") as DialogKind;
+const DIALOG_KINDS: DialogKind[] = ["song", "cover", "export"];
+
+function initialDialog(): DialogKind {
+  const v = new URLSearchParams(location.search).get("dialog");
+  return DIALOG_KINDS.includes(v as DialogKind) ? (v as DialogKind) : null;
+}
 
 /** 客户端（REFLEX BEAT plus 移植版）播放时固定把音频起点后移 1500ms */
 const CLIENT_LEAD_MS = 1500;
 
-const MOCK_BPM = [
-  { time: 0, bpm: 175 },
-  { time: NOW + 8.5 * (60000 / 175), bpm: 160 },
-];
+/** 工程里保存的原包条目：导出时原样复制，不用重新生成 */
+const BASE_KEEP = COPY_ONLY_ENTRIES;
 
-function downloadBytes(bytes: Uint8Array, name: string) {
-  const blob = new Blob([bytes as unknown as BlobPart], { type: "application/octet-stream" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
-function fmt(ms: number) {
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  const f = Math.floor(ms % 1000);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(f).padStart(3, "0")}`;
+function pickBase(raw: Record<string, Uint8Array>): Record<string, Uint8Array> {
+  const out: Record<string, Uint8Array> = {};
+  for (const name of BASE_KEEP) {
+    const bytes = raw[name];
+    if (bytes) out[name] = bytes;
+  }
+  return out;
 }
 
 export default function App() {
@@ -89,15 +86,12 @@ export default function App() {
     });
   }, []);
   // 新音符的放置参数（飞行时间 / VO / 随机轨）
-  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, voDir: 3, random: true });
-  const placeRef = useRef(place);
-  placeRef.current = place;
+  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: true });
 
-  const [chains, setChains] = useState<string[][]>(() => CHAINS.map((g) => [...g]));
-  const [notes, setNotes] = useState<MNote[]>(NOTES);
+  const [chains, setChains] = useState<string[][]>([]);
+  const [notes, setNotes] = useState<MNote[]>([]);
   const [randSeed, setRandSeed] = useState(1);
   const [pkg, setPkg] = useState<RbPackage | null>(null);
-  const [chart, setChart] = useState<RbChart | null>(null);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [waveform, setWaveform] = useState<Waveform | null>(null);
@@ -136,7 +130,9 @@ export default function App() {
     else if (ctx && playingRef.current)
       startScheduler(ctx, smoothRef.current.pos, ctx.currentTime + 0.02);
   }, [hitSound]);
-  const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>(MOCK_BPM);
+  const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>([
+    { time: 0, bpm: 150 },
+  ]);
   const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
 
   // ── 三难度独立谱面：当前编辑的四份数据 + 另外两个难度的存档 ──
@@ -145,7 +141,7 @@ export default function App() {
     Medium: emptyChart(),
     Hard: emptyChart(),
   });
-  const chartRef = useRef<ChartData>({ notes, chains, bpmEvents, links, version: 14, flyTime: 2400 });
+  const chartRef = useRef<ChartData>({ notes, chains, bpmEvents, links, version: 13, flyTime: 2400 });
   chartRef.current = {
     notes,
     chains,
@@ -212,11 +208,17 @@ export default function App() {
   const patchPlace = useCallback(
     (patch: Partial<Placement>) => {
       setPlace((prev) => ({ ...prev, ...patch }));
-      // 改「直着下落」时同时作用到选中的音符，方便批量把现有音符改成箭头
-      if (patch.vo !== undefined && selectedRef.current.length) {
-        const ids = selectedRef.current;
+      const ids = selectedRef.current;
+      if (!ids.length) return;
+      const set = new Set(ids);
+      // 放置参数里能作用到已选音符的：VO、随机轨
+      if (patch.vo !== undefined) {
         touch(`vo:${ids.join(",")}`);
-        setNotes((prev) => prev.map((n) => (ids.includes(n.id) ? { ...n, vo: patch.vo } : n)));
+        setNotes((prev) => prev.map((n) => (set.has(n.id) ? { ...n, vo: patch.vo } : n)));
+      }
+      if (patch.random !== undefined) {
+        touch(`random:${ids.join(",")}`);
+        setNotes((prev) => prev.map((n) => (set.has(n.id) ? { ...n, random: patch.random } : n)));
       }
     },
     [touch],
@@ -278,6 +280,20 @@ export default function App() {
   const [meta, setMeta] = useState<ProjectMeta>({ info: {}, cover: null, coverUrl: null });
   const metaRef = useRef(meta);
   metaRef.current = meta;
+  const coverUrlRef = useRef<string | null>(null);
+  /** 换封面时释放旧的 object URL */
+  const updateCover = useCallback((bytes: Uint8Array | null) => {
+    if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
+    const url = bytes ? URL.createObjectURL(bytesToBlob(bytes)) : null;
+    coverUrlRef.current = url;
+    setMeta((m) => ({ ...m, cover: bytes, coverUrl: url }));
+  }, []);
+  useEffect(
+    () => () => {
+      if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
+    },
+    [],
+  );
   const audioBytesRef = useRef<Uint8Array | null>(null);
   const audioNameRef = useRef<string>("bgm.m4a");
   const projRef = useRef<HTMLInputElement>(null);
@@ -285,12 +301,19 @@ export default function App() {
   pkgRef.current = pkg;
   const durationRef = useRef(0);
   durationRef.current = duration;
+  // 从原包/工程里保留下来、导出时原样复制的加密条目
+  const baseRef = useRef<Record<string, Uint8Array>>({});
+  const keyNameRef = useRef<"K1" | "K2">("K1");
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
 
   /** 把音频字节解码成播放 buffer + 波形 + 频谱着色 */
+  const spectrumWorkerRef = useRef<Worker | null>(null);
   const applyAudio = useCallback(async (bytes: Uint8Array | null) => {
     if (!bytes) {
       bufferRef.current = null;
       setWaveform(null);
+      setSpectrum(null);
       setDuration(0);
       return;
     }
@@ -301,12 +324,18 @@ export default function App() {
     setDuration(Math.max(0, buf.duration * 1000 - CLIENT_LEAD_MS));
     setWaveform(buildWaveform(buf));
 
+    // 连续导入时先把上一个 worker 收掉，别让旧结果覆盖新谱面
+    spectrumWorkerRef.current?.terminate();
     const samples = new Float32Array(buf.getChannelData(0));
     const worker = new Worker(new URL("./workers/spectrum.worker.ts", import.meta.url), {
       type: "module",
     });
+    spectrumWorkerRef.current = worker;
     worker.onmessage = (ev: MessageEvent<BandAnalysis>) => {
-      setSpectrum(ev.data);
+      if (spectrumWorkerRef.current === worker) {
+        setSpectrum(ev.data);
+        spectrumWorkerRef.current = null;
+      }
       worker.terminate();
     };
     worker.postMessage({ samples, sampleRate: buf.sampleRate }, [samples.buffer]);
@@ -318,9 +347,8 @@ export default function App() {
   };
 
   const playfieldRef = useRef<PlayfieldHandle>(null);
-  const nowRef = useRef(NOW);
+  const nowRef = useRef(0);
   const playingRef = useRef(false);
-  const uiStampRef = useRef(-1e9);
 
   const pushNow = useCallback((t: number) => {
     nowRef.current = t;
@@ -541,8 +569,27 @@ export default function App() {
     [playing, pause, play],
   );
 
+  /** 方向键微调：和滚轮一样要同时改 offsetRef 并重新对齐音频，否则下一帧就被拉回 */
+  const nudge = useCallback(
+    (delta: number) => {
+      const max = durationRef.current > 0 ? durationRef.current : Number.POSITIVE_INFINITY;
+      const target = Math.max(0, Math.min(max, nowRef.current + delta));
+      offsetRef.current = target;
+      pushNow(target);
+      smoothRef.current = { perf: performance.now(), pos: target };
+      if (!playingRef.current) return;
+      window.clearTimeout(resyncTimerRef.current);
+      resyncTimerRef.current = window.setTimeout(() => {
+        if (playingRef.current) void resync();
+      }, 80);
+    },
+    [pushNow, resync],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // 输入框里打字时不要触发全局快捷键
+      if (isEditableTarget(e.target)) return;
       if (e.code === "Space" && bufferRef.current) {
         e.preventDefault();
         playing ? pause() : void play();
@@ -550,7 +597,8 @@ export default function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyO") {
         e.preventDefault();
-        fileRef.current?.click();
+        if (e.shiftKey) projRef.current?.click();
+        else fileRef.current?.click();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") {
@@ -602,12 +650,12 @@ export default function App() {
       if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
         e.preventDefault();
         const step = e.shiftKey ? 1000 : 200;
-        pushNow(nowRef.current + (e.code === "ArrowRight" ? step : -step));
+        nudge(e.code === "ArrowRight" ? step : -step);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, pause, play, pushNow, deleteSelected, clearSelection, copySelection, pasteClipboard]);
+  }, [playing, pause, play, deleteSelected, clearSelection, copySelection, pasteClipboard, nudge]);
 
   /** 导入/换难度前先把播放停掉，否则旧的音频时钟会把 now 顶飞 */
   const stopPlayback = useCallback(() => {
@@ -627,13 +675,11 @@ export default function App() {
   /** 把某个难度从存档里读进编辑区 */
   const openDifficulty = useCallback(
     (d: Difficulty) => {
-      const c = chartsRef.current[d];
-      loadChart(c);
-      setChart(pkg?.charts[d] ?? pkg?.charts.Hard ?? pkg?.charts.Medium ?? pkg?.charts.Basic ?? null);
+      loadChart(chartsRef.current[d]);
       difficultyRef.current = d;
       setDifficulty(d);
     },
-    [loadChart, pkg],
+    [loadChart],
   );
 
   /** 切换难度：先存当前，再读目标 */
@@ -656,13 +702,18 @@ export default function App() {
           chartsRef.current[diff] = emptyChart();
           continue;
         }
+        const notes = chartToNotes(c, randSeed);
         chartsRef.current[diff] = {
-          notes: chartToNotes(c, randSeed),
+          notes,
           chains: chartChains(c),
-          bpmEvents: [{ time: 0, bpm: c.bpm }, ...c.bpms.filter((b) => b.time > 0 && b.bpm > 0)],
+          // 第一个 BPM 事件固定 time=0（谱面头的 bpm），其余按时间排；time=0 的重复事件丢掉
+          bpmEvents: [
+            { time: 0, bpm: c.bpm > 0 ? c.bpm : 150 },
+            ...c.bpms.filter((b) => b.time > 0 && b.bpm > 0).sort((a, b) => a.time - b.time),
+          ],
           links: chartLinks(c),
           version: c.version,
-          flyTime: c.notes[0]?.flyTime || 2400,
+          flyTime: commonFly(notes),
         };
       }
       historyRef.current = {
@@ -677,12 +728,15 @@ export default function App() {
   );
 
   // dev: ?rb=/samples/test.rb loads a chart directly from URL
+  const devLoadRef = useRef(false);
   useEffect(() => {
-    const url = new URLSearchParams(location.search).get('rb');
+    if (devLoadRef.current) return; // StrictMode 下 effect 会跑两次
+    const url = new URLSearchParams(location.search).get("rb");
     if (!url) return;
+    devLoadRef.current = true;
     void fetch(url)
       .then((r) => r.arrayBuffer())
-      .then((ab) => onImportFile(new File([ab], 'test.rb')));
+      .then((ab) => onImportFile(new File([ab], "test.rb")));
   }, []);
 
   const onImportFile = async (file: File) => {
@@ -693,15 +747,13 @@ export default function App() {
       setDuration(0);
       const p = await loadRbPackage(file);
       if (!p.charts.Basic && !p.charts.Medium && !p.charts.Hard) {
-        alert("这个包里没有解析出谱面");
-        return;
+        throw new Error("包里没有解析出谱面");
       }
       setPkg(p);
-      setMeta({
-        info: p.info,
-        cover: p.cover ?? null,
-        coverUrl: p.cover ? URL.createObjectURL(new Blob([p.cover as unknown as BlobPart])) : null,
-      });
+      setMeta((m) => ({ ...m, info: p.info }));
+      updateCover(p.cover ?? null);
+      baseRef.current = pickBase(p.raw);
+      keyNameRef.current = p.keyName === "K2" ? "K2" : "K1";
       audioBytesRef.current = p.bgm ?? null;
       loadPackage(p, difficultyRef.current);
       setDirty(false);
@@ -734,17 +786,29 @@ export default function App() {
       collectCharts(),
       audioBytesRef.current,
       audioNameRef.current,
+      baseRef.current,
+      keyNameRef.current,
     );
     downloadBytes(bytes, `${songName()}.rbproj`);
     setDirty(false);
   }, [collectCharts]);
 
+  /** 有未保存修改时先问一句 */
+  const confirmDiscard = useCallback(() => {
+    if (!dirtyRef.current) return true;
+    return window.confirm("当前工程有未保存的修改，继续会丢失。确定继续？");
+  }, []);
+
   const resetProject = useCallback(() => {
+    if (!confirmDiscard()) return;
     stopPlayback();
     setPkg(null);
-    setChart(null);
+    updateCover(null);
     setMeta({ info: {}, cover: null, coverUrl: null });
     audioBytesRef.current = null;
+    audioNameRef.current = "bgm.m4a";
+    baseRef.current = {};
+    keyNameRef.current = "K1";
     for (const d of DIFFS) chartsRef.current[d] = emptyChart();
     historyRef.current = {
       Basic: { past: [], future: [] },
@@ -759,7 +823,7 @@ export default function App() {
     setDuration(0);
     bufferRef.current = null;
     pushNow(0);
-  }, [loadChart, pushNow, stopPlayback]);
+  }, [confirmDiscard, loadChart, pushNow, stopPlayback, updateCover]);
 
   const openProjectFile = async (file: File) => {
     try {
@@ -767,10 +831,12 @@ export default function App() {
       const proj = loadProjectFile(bytes);
       stopPlayback();
       setPkg(null);
-      setChart(null);
-      setMeta(proj.meta);
+      setMeta({ info: proj.meta.info, cover: proj.meta.cover, coverUrl: null });
+      updateCover(proj.meta.cover);
       audioBytesRef.current = proj.audio;
       audioNameRef.current = proj.audioName ?? "bgm.m4a";
+      baseRef.current = proj.base;
+      keyNameRef.current = proj.keyName === "K2" ? "K2" : "K1";
       for (const d of DIFFS) chartsRef.current[d] = proj.charts[d];
       historyRef.current = {
         Basic: { past: [], future: [] },
@@ -796,29 +862,53 @@ export default function App() {
       if (!c.notes.length) continue;
       for (const i of validateChart(c)) issues.push({ ...i, text: `${d}：${i.text}` });
     }
+    // 复用原始包时检查一下副本条目是否齐全（缺了客户端可能不显示曲名/预览图）
+    const have = new Set([
+      ...Object.keys(pkgRef.current?.raw ?? {}),
+      ...Object.keys(baseRef.current),
+    ]);
+    if (!have.size && audioBytesRef.current) {
+      issues.push({
+        level: "warn",
+        text: "没有原始包条目：将缺少 pre / title_* / artist_*，客户端可能不显示曲名与预览",
+      });
+    } else if (have.size) {
+      for (const name of COPY_ONLY_ENTRIES) {
+        if (!have.has(name)) {
+          issues.push({ level: "warn", text: `缺少原始条目 ${name}` });
+        }
+      }
+    }
     return issues;
   }, [collectCharts]);
 
-  const doExport = useCallback(() => {
-    const p = pkgRef.current;
-    if (!p) {
-      alert("导出需要先导入一个官方 .rb 包（复用它的音频、封面和条目）");
-      return;
-    }
+  const doExport = useCallback(async () => {
     if (hasError(exportIssues())) {
       alert("谱面还有错误，先修掉再导出（导出对话框里能看到清单）");
       return;
     }
-    const key = p.keyName === "K1" ? K1 : K2;
-    const bytes = exportPackage({
-      pkg: p,
-      meta: metaRef.current,
-      charts: collectCharts(),
-      key,
-      durationMs: durationRef.current,
-    });
-    downloadBytes(bytes, `${songName()}.rb`);
-  }, [collectCharts]);
+    const raw = pkgRef.current?.raw ?? baseRef.current;
+    const audio = audioBytesRef.current;
+    if (!Object.keys(raw).length && !audio) {
+      alert("导出需要音频或一个原始 .rb 包");
+      return;
+    }
+    const key = keyNameRef.current === "K2" ? K2 : K1;
+    try {
+      const bytes = await exportPackage({
+        raw,
+        audio,
+        meta: metaRef.current,
+        charts: collectCharts(),
+        key,
+        durationMs: durationRef.current,
+      });
+      downloadBytes(bytes, `${songName()}.rb`);
+    } catch (err) {
+      console.error(err);
+      alert(`导出失败：${(err as Error).message}`);
+    }
+  }, [collectCharts, exportIssues]);
 
   /** 重新随机轨道 */
   /** 重新随机：只重排「随机轨」音符的轨道（链会跟着链头一起走），其它编辑不动 */
@@ -832,10 +922,12 @@ export default function App() {
   const onCommand = useCallback(
     (c: Command) => {
       if (c === "import") {
+        if (!confirmDiscard()) return;
         fileRef.current?.click();
         return;
       }
       if (c === "open") {
+        if (!confirmDiscard()) return;
         projRef.current?.click();
         return;
       }
@@ -863,16 +955,23 @@ export default function App() {
         redo();
         return;
       }
-      if (c === "song" || c === "cover" || c === "preview" || c === "export") setDialog(c);
+      if (c === "song" || c === "cover" || c === "export") setDialog(c);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [undo, redo, copySelection, pasteClipboard],
+    [
+      undo,
+      redo,
+      copySelection,
+      pasteClipboard,
+      confirmDiscard,
+      resetProject,
+      saveProjectNow,
+    ],
   );
 
   const onAddChain = useCallback(
     (group: string[]) => {
       touch(`chain:${group.join(",")}`);
-      setChains((prev) => [...prev, group]);
+      setChains((prev) => addChain(prev, group));
     },
     [touch],
   );
@@ -902,7 +1001,7 @@ export default function App() {
   const removeNote = useCallback((id: string) => {
     touch(`rm:${id}`);
     setNotes((prev) => withoutIds(prev, [id]));
-    setSelected((prev) => withoutIds(prev.map((x) => ({ id: x })), [id]).map((o) => o.id));
+    setSelected((prev) => prev.filter((x) => x !== id));
     setLinks((prev) => prev.filter((l) => l.from !== id && l.to !== id));
     setChains((prev) => prev.map((g) => g.filter((x) => x !== id)).filter((g) => g.length >= 2));
   }, [touch]);
@@ -953,15 +1052,16 @@ export default function App() {
     [touch],
   );
 
-  const makeSlide = useCallback(
-    (id: string, lane: number, time: number) =>
-      setNotes((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, kind: "slide", slideTo: { lane, time } } : n)),
-      ),
-    [],
-  );
-
   setZoom(zoom);
+
+  // 缩放持久化：刷新后保持上次的比例
+  useEffect(() => {
+    try {
+      localStorage.setItem("rb-editor.zoom", String(zoom));
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }, [zoom]);
 
   // 倍速变化：播放中重新起播，让 playbackRate 生效
   useEffect(() => {
@@ -995,13 +1095,6 @@ export default function App() {
     if (playingRef.current) pause();
     else void play();
   }, [pause, play]);
-  const persistZoom = (v: number) => {
-    try {
-      localStorage.setItem("rb-editor.zoom", String(v));
-    } catch {
-      /* 忽略 */
-    }
-  };
 
   const zoomStep = useCallback((dir: number) => {
     setZoomState((z) => Math.min(4, Math.max(0.25, dir > 0 ? z * 1.25 : z / 1.25)));
@@ -1024,8 +1117,6 @@ export default function App() {
     },
     [pushNow, resync],
   );
-
-  setZoom(zoom);
 
   // 同侧同时押（双压）→ 金色闪烁光环
   const viewNotes = useMemo(() => markSim(notes), [notes]);
@@ -1050,7 +1141,27 @@ export default function App() {
 
   const selectedVo =
     selected.length === 1 ? notes.find((n) => n.id === selected[0])?.vo : undefined;
-  const placeView = selectedVo === undefined ? place : { ...place, vo: selectedVo };
+  const selectedRandom =
+    selected.length === 1 ? notes.find((n) => n.id === selected[0])?.random : undefined;
+  const placeView: Placement =
+    selectedVo === undefined && selectedRandom === undefined
+      ? place
+      : {
+          ...place,
+          vo: selectedVo ?? place.vo,
+          random: selectedRandom ?? place.random,
+        };
+
+  // 谱面结束时间（给滚动范围兜底）
+  const chartEnd = useMemo(() => {
+    let end = 0;
+    for (const n of notes) {
+      end = Math.max(end, n.time + (n.longTime ?? 0));
+      const path = n.slidePath;
+      if (path && path.length) end = Math.max(end, path[path.length - 1].time);
+    }
+    return end;
+  }, [notes]);
 
   shortcutsRef.current = {
     undo,
@@ -1098,7 +1209,6 @@ export default function App() {
           onSelect={selectNote}
           onClearSelection={clearSelection}
           linkStyle={linkStyle}
-          onLinkStyle={patchLinkStyle}
           chains={chains}
           tool={tool}
           bpmEvents={bpmEvents}
@@ -1126,7 +1236,7 @@ export default function App() {
           zoom={zoom}
           duration={duration}
           lead={CLIENT_LEAD_MS}
-          endTime={chart ? Math.max(chart.endTime, duration) : NOW + 20000}
+          endTime={Math.max(chartEnd, duration)}
           onAddChain={onAddChain}
           onRemoveChain={onRemoveChain}
           onAddNote={addNote}
@@ -1140,7 +1250,6 @@ export default function App() {
           onRemoveSlideNode={dropSlideNode}
           nearestBpm={nearestBpm}
           place={placeView}
-          onMakeSlide={makeSlide}
         />
       </div>
 
@@ -1185,16 +1294,11 @@ export default function App() {
           current={meta.coverUrl}
           onClose={() => setDialog(null)}
           onPick={(bytes) => {
-            setMeta((m) => ({
-              ...m,
-              cover: bytes,
-              coverUrl: bytes ? URL.createObjectURL(new Blob([bytes as unknown as BlobPart])) : null,
-            }));
+            updateCover(bytes);
             setDialog(null);
           }}
         />
       )}
-      {dialog === "preview" && <PreviewDialog onClose={() => setDialog(null)} />}
       {dialog === "export" && (
         <ExportDialog
           issues={exportIssues()}

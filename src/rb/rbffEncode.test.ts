@@ -3,7 +3,7 @@ import { encodeRbff } from "./rbffEncode";
 import { parseRbff } from "./rbff";
 import { buildInfoXml } from "./packageWrite";
 import type { ChartData } from "../project";
-import type { MNote } from "../mock";
+import type { MNote } from "../project";
 
 function note(over: Partial<MNote>): MNote {
   return {
@@ -86,7 +86,7 @@ describe("RBFF 编码 → 解析 往返", () => {
 
   it("直落音符（vo）：voFlag=2，position 存轨道", () => {
     const chart: ChartData = {
-      notes: [note({ id: "v", side: "red", lane: 5, time: 1000, vo: true, voDir: 2 })],
+      notes: [note({ id: "v", side: "red", lane: 5, time: 1000, vo: true })],
       chains: [],
       bpmEvents: [{ time: 0, bpm: 150 }],
       links: [],
@@ -98,9 +98,9 @@ describe("RBFF 编码 → 解析 往返", () => {
     expect(back.notes[0].position).toBe(5); // 轨道，不是方向
   });
 
-  it("普通音符：voFlag=0，position 就是轨道（voDir 不写入）", () => {
+  it("普通音符：voFlag=0，position 就是轨道", () => {
     const chart: ChartData = {
-      notes: [note({ id: "d", side: "blue", lane: 6, time: 1000, vo: false, voDir: 4 })],
+      notes: [note({ id: "d", side: "blue", lane: 6, time: 1000, vo: false })],
       chains: [],
       bpmEvents: [{ time: 0, bpm: 150 }],
       links: [],
@@ -193,5 +193,58 @@ describe("info plist 生成", () => {
     expect(back.notes[1].flags & 0x08).toBe(0x08);
     expect(back.notes[2].flags & 0x01).toBe(0x01);
     expect(back.notes[0].chain?.next).toBe(1);
+  });
+
+  it("chain 的 seg 是链内序号，time 是到下一颗的间隔", () => {
+    const chart: ChartData = {
+      notes: [
+        note({ id: "a", side: "red", lane: 2, time: 1000 }),
+        note({ id: "b", side: "red", lane: 2, time: 1500 }),
+        note({ id: "c", side: "red", lane: 2, time: 1800 }),
+      ],
+      chains: [["a", "b", "c"]],
+      bpmEvents: [{ time: 0, bpm: 150 }],
+      links: [],
+      version: 14,
+      flyTime: 2400,
+    };
+    const back = parseRbff(encodeRbff(chart, { endTime: 6000 }));
+    expect(back.notes.map((n) => n.chain?.seg)).toEqual([0, 1, 2]);
+    expect(back.notes.map((n) => n.chain?.time)).toEqual([500, 300, 0]);
+    expect(back.notes.map((n) => n.chain?.last)).toEqual([0xffff, 0, 1]);
+    expect(back.notes.map((n) => n.chain?.next)).toEqual([1, 2, 0xffff]);
+  });
+
+  it("fromNote 指向反射源，没有源就是 0xFFFF", () => {
+    const chart: ChartData = {
+      notes: [
+        note({ id: "a", side: "red", lane: 2, time: 1000 }),
+        note({ id: "b", side: "blue", lane: 3, time: 1600 }),
+      ],
+      chains: [],
+      bpmEvents: [{ time: 0, bpm: 150 }],
+      links: [{ from: "a", to: "b" }],
+      version: 14,
+      flyTime: 2400,
+    };
+    const back = parseRbff(encodeRbff(chart, { endTime: 4000 }));
+    expect(back.notes[0].fromNote).toBe(0xffff);
+    expect(back.notes[1].fromNote).toBe(0);
+  });
+
+  it("sameTimeReflects / 额外 flags 位原样回写", () => {
+    const chart: ChartData = {
+      notes: [
+        note({ id: "a", side: "red", lane: 2, time: 1000, raw: { sameTimeReflects: 5, extraFlags: 0x42 } }),
+      ],
+      chains: [],
+      bpmEvents: [{ time: 0, bpm: 150 }],
+      links: [],
+      version: 14,
+      flyTime: 2400,
+    };
+    const back = parseRbff(encodeRbff(chart, { endTime: 4000 }));
+    expect(back.notes[0].sameTimeReflects).toBe(5);
+    expect(back.notes[0].flags & 0x42).toBe(0x42);
   });
 });

@@ -11,8 +11,7 @@ export type Command =
   | "copy"
   | "paste"
   | "song"
-  | "cover"
-  | "preview";
+  | "cover";
 
 export type Difficulty = "Basic" | "Medium" | "Hard";
 
@@ -36,7 +35,6 @@ const MENUS: { label: string; items: { cmd: Command; label: string; hint?: strin
     { cmd: "redo", label: "重做", hint: "Ctrl+Shift+Z" },
     { cmd: "song", label: "歌曲信息…" },
       { cmd: "cover", label: "设置封面…" },
-      { cmd: "preview", label: "设置预览时段…" },
     ],
   },
 ];

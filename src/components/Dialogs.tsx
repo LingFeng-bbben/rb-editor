@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { RbInfo } from "../rb/package";
+import { fmt } from "../util";
 
 export function Modal({
   title,
@@ -35,15 +36,6 @@ export function Modal({
         <div className="dialog__foot">{footer}</div>
       </div>
     </div>
-  );
-}
-
-function Row({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
-  return (
-    <label className={`frow ${wide ? "frow--wide" : ""}`}>
-      <span className="flabel">{label}</span>
-      <input className="finput" defaultValue={value} />
-    </label>
   );
 }
 
@@ -114,17 +106,10 @@ export function SongInfoDialog({
         {num("难度 Hard", v.levels?.hard, (n) => setLevel("hard", n))}
       </div>
       <p className="hint">
-        读音 / 罗马字留空时客户端回退到曲名。当前 bgm 时长 {fmtMs(duration)}。
+        读音 / 罗马字留空时客户端回退到曲名。当前 bgm 时长 {fmt(duration)}。
       </p>
     </Modal>
   );
-}
-
-function fmtMs(ms: number) {
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  const f = Math.floor(ms % 1000);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(f).padStart(3, "0")}`;
 }
 
 export function CoverDialog({
@@ -139,11 +124,22 @@ export function CoverDialog({
   const [preview, setPreview] = useState<string | null>(current);
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const urlRef = useRef<string | null>(null);
+
+  useEffect(
+    () => () => {
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    },
+    [],
+  );
 
   const pick = async (file: File) => {
     const b = new Uint8Array(await file.arrayBuffer());
     setBytes(b);
-    setPreview(URL.createObjectURL(new Blob([b as unknown as BlobPart])));
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    const url = URL.createObjectURL(new Blob([b as unknown as BlobPart]));
+    urlRef.current = url;
+    setPreview(url);
   };
 
   return (
@@ -154,14 +150,14 @@ export function CoverDialog({
       wide
       footer={
         <>
-          <span className="dialog__note">建议 1024×1024 PNG；目前直接原样写入，不做裁剪</span>
+          <span className="dialog__note">导出时自动中心裁切成 512 / 1024 两张 PNG</span>
           <button className="btn" onClick={onClose}>
             取消
           </button>
           <button className="btn" onClick={() => onPick(null)}>
             清除
           </button>
-          <button className="btn btn--primary" onClick={() => onPick(bytes)}>
+          <button className="btn btn--primary" disabled={!bytes} onClick={() => onPick(bytes)}>
             应用
           </button>
         </>
@@ -198,47 +194,6 @@ export function CoverDialog({
   );
 }
 
-export function PreviewDialog({ onClose }: { onClose: () => void }) {
-  const bars = Array.from({ length: 96 }, (_, i) => {
-    const v = Math.abs(Math.sin(i * 0.31) * Math.cos(i * 0.07)) * 0.85 + 0.15;
-    return Math.round(v * 100) / 100;
-  });
-  return (
-    <Modal
-      title="设置预览时段"
-      sub="生成 pre 条目（约 10 秒的试听片段）"
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <span className="dialog__note">建议从副歌或前奏之后开始</span>
-          <button className="btn">取消</button>
-          <button className="btn btn--primary">确定</button>
-        </>
-      }
-    >
-      <div className="wave">
-        {bars.map((b, i) => (
-          <span
-            key={i}
-            className={`wave__bar ${i > 26 && i < 50 ? "is-in" : ""}`}
-            style={{ height: `${Math.max(6, b * 100)}%` }}
-          />
-        ))}
-        <div className="wave__sel" style={{ left: "27%", width: "25%" }} />
-      </div>
-      <div className="timerow">
-        <Row label="开始" value="00:32.000" />
-        <Row label="结束" value="00:42.000" />
-        <div className="frow">
-          <span className="flabel">时长</span>
-          <span className="fstatic">10.000 s</span>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 export function ExportDialog({
   songName,
   issues,
@@ -255,7 +210,7 @@ export function ExportDialog({
   return (
     <Modal
       title="导出 .rb 谱面"
-      sub="基于当前导入的包重新打包：复用音频与图片，替换 note_* 与 info"
+      sub="复用音频与图片，重新生成 note_* 与 info"
       onClose={onClose}
       wide
       footer={
@@ -299,8 +254,8 @@ export function ExportDialog({
       <div className="fgroup">
         <span className="flabel">会写回的条目</span>
         <p className="hint">
-          note_bas / note_med / note_har（三难度）、info、artwork / artwork2x（如果换过封面）；
-          其余条目（bgm、pre、title_*、artist_*）原样复制。
+          note_bas / note_med / note_har（三难度）、info、bgm（没有原条目时用解码后的音频重新加密）、
+          artwork / artwork2x（如果换过封面）；其余条目（pre、title_*、artist_*）原样复制。
         </p>
       </div>
     </Modal>

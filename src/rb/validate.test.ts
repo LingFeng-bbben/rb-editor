@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasError, validateChart } from "./validate";
 import type { ChartData } from "../project";
-import type { MNote } from "../mock";
+import type { MNote } from "../project";
 
 function chart(over: Partial<ChartData> = {}): ChartData {
   return {
@@ -23,7 +23,7 @@ describe("validateChart", () => {
   it("干净谱面没有 error", () => {
     const issues = validateChart(
       chart({
-        notes: [note({ id: "a", time: 1000 }), note({ id: "b", time: 2000, lane: 3 })],
+        notes: [note({ id: "a", time: 1000 }), note({ id: "b", time: 2000, lane: 3, side: "blue" })],
         links: [{ from: "a", to: "b" }],
       }),
     );
@@ -95,5 +95,44 @@ describe("validateChart", () => {
     expect(hasError(validateChart(chart({ notes: [note({ id: "a" })], chains: [["a", "zz"]] })))).toBe(
       true,
     );
+  });
+
+  it("同一音符在多条 chain 里 → error", () => {
+    const c = chart({
+      notes: [note({ id: "a" }), note({ id: "b" }), note({ id: "c" })],
+      chains: [
+        ["a", "b"],
+        ["b", "c"],
+      ],
+    });
+    const issues = validateChart(c);
+    expect(issues.some((i) => i.level === "error" && i.text.includes("同时在多条 chain"))).toBe(true);
+  });
+
+  it("反射同侧 → warn", () => {
+    const issues = validateChart(
+      chart({ notes: [note({ id: "a" }), note({ id: "b" })], links: [{ from: "a", to: "b" }] }),
+    );
+    expect(issues.some((i) => i.level === "warn" && i.text.includes("跨侧"))).toBe(true);
+  });
+
+  it("上排随机 / 上排 VO → warn", () => {
+    const issues = validateChart(
+      chart({ notes: [note({ id: "a", top: true, random: true, vo: true })] }),
+    );
+    expect(issues.some((i) => i.text.includes("随机轨道"))).toBe(true);
+    expect(issues.some((i) => i.text.includes("斜向入场"))).toBe(true);
+  });
+
+  it("长按与同轨音符重叠 → warn", () => {
+    const issues = validateChart(
+      chart({
+        notes: [
+          note({ id: "a", kind: "long", time: 1000, longTime: 1000 }),
+          note({ id: "b", time: 1500, lane: 0 }),
+        ],
+      }),
+    );
+    expect(issues.some((i) => i.text.includes("重叠"))).toBe(true);
   });
 });

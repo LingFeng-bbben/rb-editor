@@ -47,4 +47,13 @@ describe("snapStepMs / snapTime", () => {
   it("quant 非法时按 1/16 兜底", () => {
     expect(snapStepMs(events, 0, 0)).toBeCloseTo(125, 6);
   });
+
+  it("第一段不是从 0 开始时，格点以第一个事件为原点", () => {
+    const shifted = [
+      { time: 500, bpm: 120 },
+      { time: 4500, bpm: 240 },
+    ];
+    expect(snapTime(shifted, 620, 16)).toBeCloseTo(625, 6);
+    expect(snapTime(shifted, 1180, 16)).toBeCloseTo(1125, 6);
+  });
 });

@@ -11,7 +11,7 @@ export function bpmAt(events: BpmPoint[], time: number): number {
   let bpm = sorted[0].bpm || 150;
   for (const ev of sorted) {
     if (ev.time <= time + 1e-6 && ev.bpm > 0) bpm = ev.bpm;
-    else break;
+    else if (ev.time > time + 1e-6) break;
   }
   return bpm;
 }
@@ -23,8 +23,15 @@ export function snapStepMs(events: BpmPoint[], time: number, quant: number): num
   return (60000 / bpm) * (4 / q);
 }
 
-/** 把时间吸附到最近的格点 */
+/** 格点原点：第一段 BPM 的起点（和网格生成保持一致） */
+export function gridOrigin(events: BpmPoint[]): number {
+  if (!events.length) return 0;
+  return Math.min(...events.map((e) => e.time));
+}
+
+/** 把时间吸附到最近的格点（以第一段 BPM 的起点为原点，和网格对齐） */
 export function snapTime(events: BpmPoint[], time: number, quant: number): number {
   const step = snapStepMs(events, time, quant);
-  return Math.round(time / step) * step;
+  const origin = gridOrigin(events);
+  return origin + Math.round((time - origin) / step) * step;
 }

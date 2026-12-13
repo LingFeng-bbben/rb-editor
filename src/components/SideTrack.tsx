@@ -1,4 +1,4 @@
-import type { MNote } from "../mock";
+import type { MNote } from "../project";
 import { noteVisible } from "../notes";
 import {
   HEADER_H,

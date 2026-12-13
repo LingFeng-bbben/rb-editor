@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assignRandomLanes, pickFreeLane } from "./random";
-import type { MNote } from "../mock";
+import type { MNote } from "../project";
 
 function n(over: Partial<MNote>): MNote {
   return {

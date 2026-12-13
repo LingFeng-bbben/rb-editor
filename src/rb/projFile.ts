@@ -1,45 +1,57 @@
 import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
-import type { ChartData, Difficulty, ProjectMeta } from "../project";
-import type { MNote } from "../mock";
-import { DIFFS, emptyChart } from "../project";
+import type { ChartData, Difficulty } from "../project";
+import type { MNote } from "../project";
+import { DIFFS } from "../project";
 import type { RbInfo } from "./package";
 
 export interface ProjectFile {
-  version: 1;
+  version: 2;
   meta: { info: Partial<RbInfo> };
   charts: Record<Difficulty, ChartData>;
   audioName: string | null;
+  /** 原包用的 key（导出时重新加密要用同一把） */
+  keyName: string;
 }
 
 export interface LoadedProject {
-  meta: ProjectMeta;
+  meta: { info: Partial<RbInfo>; cover: Uint8Array | null };
   charts: Record<Difficulty, ChartData>;
   audio: Uint8Array | null;
   audioName: string | null;
+  /** 原包里可以原样复用的加密条目（pre / title_* / artist_*） */
+  base: Record<string, Uint8Array>;
+  keyName: string;
 }
 
 const COVER = "cover.bin";
 const AUDIO = "audio.bin";
 const JSON_NAME = "project.json";
+const BASE_PREFIX = "base/";
 
-/** 打工程包：谱面 + info + 音频 + 封面 */
+/** 打工程包：谱面 + info + 音频 + 封面 + 原包条目 */
 export function saveProjectFile(
-  meta: ProjectMeta,
+  meta: { info: Partial<RbInfo>; cover: Uint8Array | null },
   charts: Record<Difficulty, ChartData>,
   audio: Uint8Array | null,
   audioName: string | null,
+  base: Record<string, Uint8Array>,
+  keyName: string,
 ): Uint8Array {
   const data: ProjectFile = {
-    version: 1,
+    version: 2,
     meta: { info: meta.info },
     charts,
     audioName,
+    keyName,
   };
   const entries: Record<string, Uint8Array> = {
     [JSON_NAME]: strToU8(JSON.stringify(data)),
   };
   if (meta.cover) entries[COVER] = meta.cover;
   if (audio) entries[AUDIO] = audio;
+  for (const [name, bytes] of Object.entries(base)) {
+    if (bytes.length) entries[`${BASE_PREFIX}${name}`] = bytes;
+  }
   return zipSync(entries, { level: 0 });
 }
 
@@ -49,20 +61,24 @@ export function migrateProject(data: unknown): ProjectFile {
   const charts = {} as Record<Difficulty, ChartData>;
   for (const d of DIFFS) {
     const c = (raw.charts ?? {})[d] as Partial<ChartData> | undefined;
+    const bpmEvents = Array.isArray(c?.bpmEvents) && c.bpmEvents.length
+      ? c.bpmEvents.filter((b) => b && Number.isFinite(b.time) && Number.isFinite(b.bpm))
+      : [];
     charts[d] = {
-      notes: (c?.notes as MNote[] | undefined) ?? [],
-      chains: c?.chains ?? [],
-      bpmEvents: c?.bpmEvents?.length ? c.bpmEvents : [{ time: 0, bpm: 150 }],
-      links: c?.links ?? [],
-      version: c?.version ?? 14,
-      flyTime: c?.flyTime ?? 2400,
+      notes: Array.isArray(c?.notes) ? (c.notes as MNote[]) : [],
+      chains: Array.isArray(c?.chains) ? c.chains.filter((g) => Array.isArray(g)) : [],
+      bpmEvents: bpmEvents.length ? bpmEvents : [{ time: 0, bpm: 150 }],
+      links: Array.isArray(c?.links) ? c.links.filter((l) => l && l.from && l.to) : [],
+      version: typeof c?.version === "number" ? c.version : 13,
+      flyTime: typeof c?.flyTime === "number" && c.flyTime > 0 ? c.flyTime : 2400,
     };
   }
   return {
-    version: 1,
+    version: 2,
     meta: { info: raw.meta?.info ?? {} },
     charts,
     audioName: raw.audioName ?? null,
+    keyName: raw.keyName === "K2" ? "K2" : "K1",
   };
 }
 
@@ -71,29 +87,21 @@ export function loadProjectFile(bytes: Uint8Array): LoadedProject {
   const json = files[JSON_NAME];
   if (!json) throw new Error("不是 .rbproj 工程文件");
   const data = migrateProject(JSON.parse(strFromU8(json)));
-  const charts = {} as Record<Difficulty, ChartData>;
-  for (const d of DIFFS) {
-    const c = data.charts?.[d];
-    charts[d] = c
-      ? {
-          notes: c.notes ?? [],
-          chains: c.chains ?? [],
-          bpmEvents: c.bpmEvents ?? [{ time: 0, bpm: 150 }],
-          links: c.links ?? [],
-          version: c.version ?? 14,
-          flyTime: c.flyTime ?? 2400,
-        }
-      : emptyChart();
+  const base: Record<string, Uint8Array> = {};
+  for (const [name, value] of Object.entries(files)) {
+    if (!name.startsWith(BASE_PREFIX)) continue;
+    const key = name.slice(BASE_PREFIX.length);
+    if (key) base[key] = value;
   }
-  const cover = files[COVER] ?? null;
   return {
     meta: {
-      info: data.meta?.info ?? {},
-      cover,
-      coverUrl: cover ? URL.createObjectURL(new Blob([cover as BlobPart])) : null,
+      info: data.meta.info,
+      cover: files[COVER] ?? null,
     },
-    charts,
+    charts: data.charts,
     audio: files[AUDIO] ?? null,
-    audioName: data.audioName ?? null,
+    audioName: data.audioName,
+    base,
+    keyName: data.keyName,
   };
 }

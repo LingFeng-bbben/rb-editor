@@ -1,6 +1,5 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  BEAT_MS,
   FIELD_W,
   GUTTER_W,
   HEADER_H,
@@ -18,7 +17,8 @@ import {
   yFor,
   type Side,
 } from "../geometry";
-import type { MNote } from "../mock";
+import type { MNote } from "../project";
+import { fmt } from "../util";
 import type { Tool } from "./Toolbar";
 import type { Waveform } from "../waveform";
 import type { BandAnalysis } from "../spectrum";
@@ -38,13 +38,6 @@ const TOP_GROUP_X: Record<Side, number> = {
 };
 
 const GUTTER_X = PAD + RULER_W + SIDE_W;
-
-function fmtTime(ms: number) {
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  const f = Math.floor(ms % 1000);
-  return `${m}:${String(s).padStart(2, "0")}.${String(f).padStart(3, "0")}`;
-}
 
 type Hit = { side: Side; kind: "main" | "top"; lane: number };
 
@@ -68,13 +61,6 @@ function LaneBackground({ side }: { side: Side }) {
       ))}
     </>
   );
-}
-
-function fmt(ms: number) {
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  const f = Math.floor(ms % 1000);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(f).padStart(3, "0")}`;
 }
 
 const Playfield = forwardRef<
@@ -104,13 +90,11 @@ const Playfield = forwardRef<
   onRemoveSlideNode: (id: string, index: number) => void;
   nearestBpm: (events: { time: number; bpm: number }[], time: number, tol: number) => { time: number; bpm: number } | null;
   /** 新音符的放置参数 */
-  place: { fly: number; vo: boolean; voDir: number; random: boolean };
+  place: { fly: number; vo: boolean; random: boolean };
   selected: string[];
   onSelect: (id: string, additive: boolean) => void;
   onClearSelection: () => void;
   linkStyle: { straight: boolean; arrow: boolean };
-  onLinkStyle: (patch: Partial<{ straight: boolean; arrow: boolean }>) => void;
-    onMakeSlide: (id: string, lane: number, time: number) => void;
     playing: boolean;
     onTogglePlay: () => void;
   /** 谱面延迟（ms），正值 = 谱面相对音频推后 */
@@ -159,8 +143,6 @@ const Playfield = forwardRef<
   onSelect,
   onClearSelection,
   linkStyle,
-  onLinkStyle,
-    onMakeSlide,
     playing,
     onTogglePlay,
   delay,
@@ -195,6 +177,9 @@ const Playfield = forwardRef<
   durationRef.current = duration;
   const judgeStamp = useRef(0);
   const dragRef = useRef<(Hit & { startY: number; endY: number }) | null>(null);
+  // setNow 是通过 ref 暴露给父组件的：BPM 事件放 ref 里，避免闭包捕获旧值
+  const bpmRef = useRef(bpmEvents);
+  bpmRef.current = bpmEvents;
 
   useLayoutEffect(() => {
     const el = fieldRef.current!;
@@ -267,8 +252,6 @@ const Playfield = forwardRef<
     ctx.clearRect(0, 0, GUTTER_W, H);
 
     const center = GUTTER_W / 2;
-    // MajdataNet：amplitude = height/2，中心线两侧对称
-    const amplitude = GUTTER_W / 2;
 
     // 中线
     ctx.fillStyle = "rgba(120, 150, 180, 0.25)";
@@ -342,14 +325,13 @@ const Playfield = forwardRef<
           const txt = fmt(ms);
           if (judgeRef.current) judgeRef.current.textContent = txt;
           if (barTimeRef.current) barTimeRef.current.textContent = txt;
-          if (barNumRef.current) barNumRef.current.textContent = `#${barAt(bpmEvents, ms)}`;
+          if (barNumRef.current) barNumRef.current.textContent = `#${barAt(bpmRef.current, ms)}`;
           if (seekRef.current) {
             seekRef.current.value = String(Math.min(ms, Math.max(durationRef.current, 1)));
           }
         }
       },
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [waveform, spectrum, duration, lead, bodyH],
   );
 
@@ -369,7 +351,6 @@ const Playfield = forwardRef<
   // 连线层是按工具条件挂载的：重新挂载后要补上滚动位移，否则连线还在静态坐标（看不见）
   useEffect(() => {
     applyScroll(nowRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, links.length]);
 
   // 缩放 / 高度变化：重算可见窗口 + 重新应用滚动位移（否则 note 会被裁掉/错位）
@@ -377,7 +358,6 @@ const Playfield = forwardRef<
     if (bodyH <= 0) return;
     refreshWindow();
     drawWaveRef.current(nowRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, bodyH]);
 
   // 延迟变化：波形要立刻跟着挪（暂停时也要刷新，不能等播放）
@@ -388,7 +368,6 @@ const Playfield = forwardRef<
   // 波形数据变化时立刻重画一次（不然要等播放才刷新）
   useEffect(() => {
     drawWaveRef.current(nowRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waveform, spectrum]);
 
   // ── 网格（按 BPM 分段，第一小节从第一个 BPM 标记开始）────────────────
@@ -463,7 +442,6 @@ const Playfield = forwardRef<
   const currentBpm = bpmAt(bpmEvents, nowRef.current);
   const snapMs = snapStepMs(bpmEvents, nowRef.current, quant);
   const snap = (t: number) => snapTime(bpmEvents, t, quant);
-  const stepMs = snapMs;
 
   const idAt = (e: React.MouseEvent) => {
     const el = (e.target as HTMLElement).closest("[data-id]");
@@ -499,6 +477,14 @@ const Playfield = forwardRef<
     for (const l of links) {
       const a = point(l.from);
       const b = point(l.to);
+      if (linkStyle.straight) {
+        const d = segDist(mx, my, a.x, a.y, b.x, b.y);
+        if (d < bestD) {
+          bestD = d;
+          best = linkKey(l);
+        }
+        continue;
+      }
       const cx = (a.x + b.x) / 2;
       const cy = (a.y + b.y) / 2 - Math.min(46, Math.abs(a.x - b.x) * 0.12 + 18);
       let prevX = a.x;
@@ -528,7 +514,7 @@ const Playfield = forwardRef<
     }
     const el = fieldRef.current!;
     const rect = el.getBoundingClientRect();
-    const text = `${n.side === "red" ? "1P" : "2P"} 轨道 ${n.lane + 1} · ${fmtTime(n.time)}${
+    const text = `${n.side === "red" ? "1P" : "2P"} 轨道 ${n.lane + 1} · ${fmt(n.time)}${
       n.kind === "long" ? " · 长按 " + Math.round(n.longTime ?? 0) + "ms" : ""
     }${n.kind === "slide" ? " · slide" : ""}${n.top ? " · 上排" : ""}${n.random ? " · 随机" : ""}`;
     const x = e.clientX - rect.left;
@@ -723,7 +709,7 @@ const Playfield = forwardRef<
       if (hit && slideStart) {
         const n = noteById.get(slideStart.id);
         const t = yToTime(hit.y);
-        const idx = n ? findSlideNode(n, hit.lane, t, stepMs * 0.6) : -1;
+        const idx = n ? findSlideNode(n, hit.lane, t, snapMs * 0.6) : -1;
         if (idx > 0) {
           onRemoveSlideNode(slideStart.id, idx);
           return;

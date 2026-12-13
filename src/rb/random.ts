@@ -1,5 +1,6 @@
-/** 随机轨道分配：链/长按整段占轨，其余音符避开 */
-import type { MNote } from "../mock";
+/** 随机轨道分配：链/长按/slide 整段占轨，其余音符避开 */
+import type { MNote } from "../project";
+import { noteEnd } from "../notes";
 
 function mulberry32(a: number) {
   return () => {
@@ -13,8 +14,7 @@ function mulberry32(a: number) {
 
 /** 音符在轨道上占用的时间区间长度（毫秒） */
 function spanOf(n: MNote) {
-  if (n.kind === "long") return (n.longTime ?? 0) + 120;
-  return 120;
+  return Math.max(120, noteEnd(n) - n.time + 120);
 }
 
 const LANES = 7;
@@ -39,7 +39,7 @@ function pickLane(busy: Busy[], start: number, end: number, rnd: () => number): 
   return candidates[Math.floor(rnd() * candidates.length) % candidates.length];
 }
 
-/** 给一颗新音符挑一条没被占用的轨道（长按/音符都算占用） */
+/** 给一颗新音符挑一条没被占用的轨道（长按/音符/slide 都算占用） */
 export function pickFreeLane(
   notes: MNote[],
   side: "red" | "blue",
@@ -72,7 +72,9 @@ export function assignRandomLanes(
     const chainSpans: { members: MNote[]; start: number; end: number }[] = [];
 
     for (const group of chains) {
-      const members = group.map((id) => byId.get(id)).filter((n): n is MNote => !!n && n.side === side);
+      const members = group
+        .map((id) => byId.get(id))
+        .filter((n): n is MNote => !!n && n.side === side);
       if (members.length < 2) continue;
       members.sort((a, b) => a.time - b.time);
       for (const m of members) inChain.add(m.id);
@@ -86,23 +88,22 @@ export function assignRandomLanes(
     chainSpans.sort((a, b) => a.start - b.start);
 
     const busy: Busy[] = [];
-    // 固定轨道的普通音符先占位（链成员单独处理）
+    // 固定轨道的音符（含 slide）先占位；链成员和随机音符单独处理
     for (const n of mine) {
-      if (n.random || inChain.has(n.id) || n.kind === "slide") continue;
+      if (n.random || inChain.has(n.id)) continue;
       busy.push({ lane: n.lane, start: n.time - EDGE, end: n.time + spanOf(n) });
     }
 
-    // 1) 链整段占一条轨道：链头有固定轨道就跟随，否则整条链一起挑
+    // 1) 链整段占一条轨道：链里有固定轨道就跟随，否则整条链一起挑
     for (const span of chainSpans) {
-      const head = span.members[0];
       const fixed = span.members.find((m) => !m.random);
       const lane = fixed ? fixed.lane : pickLane(busy, span.start, span.end, rnd);
       for (const m of span.members) {
         m.lane = lane;
         busy.push({ lane, start: m.time - EDGE, end: m.time + spanOf(m) });
       }
+      // 链占整段：链内空隙也不让给别的随机音符
       busy.push({ lane, start: span.start, end: span.end });
-      head.lane = lane;
     }
 
     // 2) 其余随机音符

@@ -1,4 +1,4 @@
-import type { MNote } from "./mock";
+import type { MNote } from "./project";
 
 /** slide 的节点列表（含头）；没有路径时就只有头一个点 */
 export function slideNodes(n: MNote): { lane: number; time: number }[] {
@@ -21,9 +21,9 @@ export function removeSlideNode(n: MNote, index: number): MNote {
   if (index <= 0 || index >= path.length) return n;
   path.splice(index, 1);
   if (path.length < 2) {
-    const { slidePath, slideTo, ...rest } = n;
-    void slidePath;
-    void slideTo;
+    const { slidePath: _path, slideTo: _to, ...rest } = n;
+    void _path;
+    void _to;
     return { ...rest, kind: "note" };
   }
   return { ...n, kind: "slide", slidePath: path, slideTo: path[path.length - 1] };

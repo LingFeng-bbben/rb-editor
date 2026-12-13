@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { noteVisible } from "./notes";
-import type { MNote } from "./mock";
+import type { MNote } from "./project";
 
 function note(over: Partial<MNote>): MNote {
   return {
@@ -41,5 +41,29 @@ describe("noteVisible", () => {
   it("hold 刚好贴着窗口边界也算可见", () => {
     expect(noteVisible(note({ time: 9000, kind: "long", longTime: 1000 }), range)).toBe(true);
     expect(noteVisible(note({ time: 14000, kind: "long", longTime: 1000 }), range)).toBe(true);
+  });
+
+  it("多段 slide 的尾巴在窗口内时也要保留", () => {
+    const slide = note({
+      time: 5000,
+      kind: "slide",
+      slidePath: [
+        { lane: 1, time: 5000 },
+        { lane: 3, time: 12000 },
+      ],
+    });
+    expect(noteVisible(slide, range)).toBe(true);
+  });
+
+  it("整条 slide 都在窗口外才裁掉", () => {
+    const slide = note({
+      time: 1000,
+      kind: "slide",
+      slidePath: [
+        { lane: 1, time: 1000 },
+        { lane: 3, time: 3000 },
+      ],
+    });
+    expect(noteVisible(slide, range)).toBe(false);
   });
 });

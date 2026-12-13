@@ -1,22 +1,20 @@
 /* 把解析出来的 RBFF 谱面转成编辑器内部模型 */
 import type { RbChart, RbNote } from "./rbff";
-import type { MNote } from "../mock";
+import type { MNote } from "../project";
 import { assignRandomLanes } from "./random";
 
-export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
-  // 被别的音符反射到的目标（不是所有派生音符）
-  const targets = new Set<number>();
-  for (const n of chart.notes) for (const t of n.reflect) targets.add(t);
+/** 编辑器不管理、但要原样回写的 flags 位（0x02 / 0x40 / 0x80） */
+export const EXTRA_FLAGS_MASK = 0xc2;
 
+export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
   // 轨道信息各家版本不一样：
   // - v13+：position = 0..6，随机用 0xFFFF
   // - v11：主轨音符根本不存轨道（position 恒 0），上排才存 0..2，只能整体随机
-  const positionRandom = chart.notes.some((n) => n.position === 0xffff);
   const noMainLanes = chart.version <= 11;
   const randomOf = (n: RbNote) => {
     if (n.isTop === 1) return false; // 上排轨道总是固定
     if (noMainLanes) return true;
-    return positionRandom ? n.position === 0xffff : (n.flags & 0x10) !== 0;
+    return n.position > 6; // 0xFFFF（以及任何非法值）都当随机
   };
 
   // slide 节点表：note 编号 → 各段（lane / time）
@@ -30,31 +28,35 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
   const out: MNote[] = [];
   for (const n of chart.notes) {
     const top = n.isTop === 1;
-    const isRandom = randomOf(n) || n.position > 6;
-    if (!isRandom && n.position < 0) continue;
+    const isRandom = randomOf(n);
     let kind: MNote["kind"] = "note";
     if (n.type === 1 && n.longTime > 0) kind = "long";
     else if (n.type === 2) kind = "slide";
 
+    const hit = n.hitTime;
+    const extraFlags = n.flags & EXTRA_FLAGS_MASK;
     const item: MNote = {
       id: `n${n.number}`,
       side: n.color === 0 ? "red" : "blue",
       lane: isRandom ? 0 : n.position,
       top,
-      time: n.hitTime || n.startTime,
+      time: hit,
       kind,
       longTime: n.longTime,
       vo: n.voFlag === 2,
       plain: (n.flags & 0x01) !== 0,
       random: isRandom,
-      target: targets.has(n.number),
+      fly: n.flyTime || undefined,
     };
+    if (n.sameTimeReflects !== 0 || extraFlags !== 0) {
+      item.raw = { sameTimeReflects: n.sameTimeReflects, extraFlags };
+    }
 
     if (kind === "slide") {
       const segs = (segsByNote.get(n.number) ?? []).slice().sort((a, b) => a.seg - b.seg);
       const startLane = n.position <= 6 ? n.position : segs[0]?.lane ?? 0;
       // 段表里的时间相对 spawn，整体平移到 hit 之后，路径才是音符前方的轨迹
-      const lead = (n.hitTime || n.startTime) - n.startTime;
+      const lead = hit - n.startTime;
       const path = [
         { lane: startLane, time: n.startTime + lead },
         ...segs.map((s) => ({ lane: s.lane, time: s.time + lead })),

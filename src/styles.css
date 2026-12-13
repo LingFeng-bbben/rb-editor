@@ -868,16 +868,14 @@ button {
   width: 14px;
   height: 6px;
   border-radius: 3px;
-  background-image: url("/assets/SOmiddle.png");
-  background-size: 100% 100%;
+  background: rgba(255, 200, 90, 0.85);
 }
 
 .lg--chain::before {
   width: 3px;
   height: 14px;
   border-radius: 1px;
-  background-image: url("/assets/redchain.png");
-  background-size: 100% 100%;
+  background: rgba(255, 70, 110, 0.95);
 }
 
 .lg--link::before {
