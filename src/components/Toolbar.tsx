@@ -154,9 +154,9 @@ function Toolbar({
       <section className="tb__section">
         <h3 className="tb__title">入场</h3>
         <div className="chk-row" onClick={() => onPlace({ vo: !place.vo })}>
-          <Check on={place.vo} label="直着下落（voFlag = 2）" />
+          <Check on={!place.vo} label="直着下落（voFlag = 0）" />
         </div>
-        <p className="hint">勾选 = voFlag 2（箭头贴图）；客户端对两者都按轨道直落显示</p>
+        <p className="hint">勾选 = 直落（voFlag 0）；不勾选 = 斜着入场并用箭头贴图（voFlag 2）</p>
       </section>
 
       <section className="tb__section tb__section--last">
