@@ -130,8 +130,8 @@ export function encodeRbff(chart: ChartData, opts: { endTime: number }): Uint8Ar
     const reflect = reflectOf.get(i) ?? [];
     const isSlide = n.kind === "slide";
     const type = isSlide ? 2 : n.kind === "long" ? 1 : 0;
-    // VO 音符的 position 是入场方向；随机音符写 0xFFFF
-    const pos = n.vo && !isSlide ? (n.voDir ?? n.lane) : n.random && !isSlide ? 0xffff : n.lane;
+    // position 一律是轨道（官方 voFlag=2 的音符 position 也是 0–6）；随机音符写 0xFFFF
+    const pos = isSlide ? n.lane : n.random ? 0xffff : n.lane;
 
     w.i32(spawn);
     w.u32(fly);

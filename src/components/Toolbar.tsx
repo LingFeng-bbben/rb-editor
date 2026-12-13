@@ -154,23 +154,9 @@ function Toolbar({
       <section className="tb__section">
         <h3 className="tb__title">入场</h3>
         <div className="chk-row" onClick={() => onPlace({ vo: !place.vo })}>
-          <Check on={!place.vo} label="直着下落（无 VO）" />
+          <Check on={place.vo} label="直着下落（voFlag = 2）" />
         </div>
-        <div className={`vo ${!place.vo ? "is-dim" : ""}`}>
-          <span className="vo__label">VO 方向</span>
-          <div className="chips chips--tight">
-            {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-              <span
-                key={d}
-                className={`chip chip--sq ${d === place.voDir ? "is-on" : ""}`}
-                onClick={() => onPlace({ voDir: d })}
-              >
-                {d}
-              </span>
-            ))}
-          </div>
-        </div>
-        <p className="hint">VO 音符的 position 存的是入场方向（0–6），导出时 voFlag = 2</p>
+        <p className="hint">勾选 = voFlag 2（箭头贴图）；客户端对两者都按轨道直落显示</p>
       </section>
 
       <section className="tb__section tb__section--last">

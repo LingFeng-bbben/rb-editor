@@ -582,12 +582,8 @@ const Playfield = forwardRef<
       }
       onClearSelection();
       const newId = `e${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
-      // 随机轨：挑一条没被长按/音符占用的轨道；VO 音符的 position 存的是方向
-      const lane = place.vo
-        ? place.voDir
-        : place.random
-          ? pickFreeLane(notes, hit.side, t)
-          : hit.lane;
+      // 轨道：随机时挑空旷的一列，否则用点击位置
+      const lane = place.random ? pickFreeLane(notes, hit.side, t) : hit.lane;
       onAddNote({
         id: newId,
         side: hit.side,
@@ -595,9 +591,8 @@ const Playfield = forwardRef<
         top: hit.kind === "top",
         time: t,
         kind: "note",
-        random: place.vo ? false : place.random,
+        random: place.random,
         vo: place.vo,
-        voDir: place.vo ? place.voDir : undefined,
         fly: place.fly,
       });
       holdRef.current = { id: newId, startTime: t };
