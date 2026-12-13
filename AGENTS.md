@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 17 文件 / 137 用例）
+pnpm test        # vitest，单元测试（当前 18 文件 / 142 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -40,6 +40,7 @@ src/selection.ts         选中态、chain 增删与重复检测
 src/clipboard.ts         复制粘贴
 src/placement.ts         放置参数与入场/随机互斥规则
 src/chainSelect.ts       chain 框选（可跨轨道）
+src/boxSelect.ts         选择工具框选
 src/notes.ts             池化可见性（长按 / slide 整段）
 src/util.ts              时间格式化、下载、输入框判断、clamp
 docs/rb-notes.md         **RBFF 字段语义（voFlag / flags / chain / 贴图映射）实测结论**

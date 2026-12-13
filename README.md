@@ -7,7 +7,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（17 文件 / 137 用例）
+pnpm test       # vitest（18 文件 / 142 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
@@ -18,7 +18,8 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ## 功能
 
 - **导入 `.rb`**：ZIP → Blowfish 解密 → info / RBFF / bgm，自动识别 K1/K2；三难度各自独立。
-- **编辑**：音符 / 长按 / slide / BPM 变化 / 反射配对 / chain；选中、多选、复制粘贴、撤销重做。
+- **编辑**：音符 / 长按 / slide / BPM 变化 / 反射配对 / chain；选择工具框选（Ctrl+A 全选）、
+  多选、复制粘贴（Ctrl+C / Ctrl+V）、撤销重做。
   入场分两种：直着下落（`voFlag=0`，心形贴图，固定轨道）和普通入场（`voFlag=2`，圆贴图，可随机）。
 - **播放**：客户端固定 +1500ms 起播、判定线打击音、倍速、A-B 循环、谱面延迟、波形与频谱着色。
 - **工程**：`.rbproj`（谱面 + info + 音频 + 封面 + 原包图片条目），保存后可继续导出 `.rb`。

@@ -205,6 +205,7 @@ Note {
 | `Project` 内嵌 `charts: { Basic, Medium, Hard }`、`Note.reflectTo`、`preview` | `ChartData`（`notes/chains/bpmEvents/links/version/flyTime`）+ `ProjectMeta`；`MNote` 用 `slidePath` / `fly` / `raw` |
 | §4.2 slide「按住从起点拖到终点」 | 点击起点后连续点击追加节点（§9.2 的描述才成立） |
 | §4.5 chain 只作用在单条轨道上 | 实际是矩形框选，可以跨轨道（随机音符会落在不同轨）；链段在界面上画斜线 |
+| §4.6 通用操作 | 新增「选择」工具：矩形框选（可跨轨道/跨侧，Shift 追加）、Ctrl+A 全选、Ctrl+C/V 复制粘贴到播放头 |
 | §9.6「复制粘贴暂不做」 | 已实现（含连线与链） |
 | §3 入场方向可选 0–6 | 方向由客户端决定，文件里没有可写字段；编辑器只写 `voFlag` 0/2（见 `docs/rb-notes.md`） |
 | §3 入场只分“直着下落/斜着” | 实际是 `voFlag=0`（直着下落，心形贴图，固定轨道）与 `voFlag=2`（普通入场，圆贴图，可随机）；两者与随机轨互斥 |

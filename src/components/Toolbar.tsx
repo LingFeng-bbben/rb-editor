@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { Placement } from "../placement";
 
-export type Tool = "note" | "slide" | "bpm" | "reflect" | "chain";
+export type Tool = "select" | "note" | "slide" | "bpm" | "reflect" | "chain";
 
 export const QUANTS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128];
 
@@ -35,6 +35,9 @@ function Toolbar({
   onShowGrid,
   hitSound,
   onHitSound,
+  selectedCount,
+  onCopy,
+  onPaste,
 }: {
   quant: number;
   onQuant: (q: number) => void;
@@ -53,6 +56,9 @@ function Toolbar({
   onShowGrid: (v: boolean) => void;
   hitSound: boolean;
   onHitSound: (v: boolean) => void;
+  selectedCount: number;
+  onCopy: () => void;
+  onPaste: () => void;
 }) {
 
   return (
@@ -76,6 +82,9 @@ function Toolbar({
       <section className="tb__section">
         <h3 className="tb__title">放置</h3>
         <div className="seg seg--grid">
+          <button className={`seg__btn ${tool === "select" ? "is-on" : ""}`} onClick={() => onTool("select")}>
+            选择
+          </button>
           <button className={`seg__btn ${tool === "note" ? "is-on" : ""}`} onClick={() => onTool("note")}>
             音符
           </button>
@@ -96,6 +105,8 @@ function Toolbar({
           </button>
         </div>
         <p className="hint">
+          选择：拖框选音符（Shift 追加），Ctrl+C / Ctrl+V 复制粘贴
+          <br />
           音符：点一下放单音符，按住向下拖成长按
           <br />
           slide：拖出轨迹；BPM：点一下填数值
@@ -104,6 +115,23 @@ function Toolbar({
           <br />
           chain：在轨道区框选（可跨轨道），右键拆掉链
         </p>
+      </section>
+
+      <section className="tb__section">
+        <h3 className="tb__title">选择</h3>
+        <div className="chips">
+          <span
+            className={`chip ${selectedCount ? "is-on" : ""}`}
+            onClick={onCopy}
+            title="Ctrl+C"
+          >
+            复制（{selectedCount}）
+          </span>
+          <span className="chip" onClick={onPaste} title="Ctrl+V 粘贴到播放头">
+            粘贴
+          </span>
+        </div>
+        <p className="hint">Ctrl+C 复制、Ctrl+V 粘贴到播放头；Delete 删除选中</p>
       </section>
 
       <section className="tb__section">

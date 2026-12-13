@@ -1214,6 +1214,12 @@ button {
   pointer-events: none;
 }
 
+.chainband--select {
+  border-color: rgba(120, 180, 255, 0.9);
+  background: rgba(70, 130, 240, 0.14);
+  box-shadow: 0 0 10px rgba(80, 140, 255, 0.25);
+}
+
 .links {
   position: absolute;
   inset: 0;

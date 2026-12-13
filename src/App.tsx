@@ -223,6 +223,9 @@ export default function App() {
   const selectNote = useCallback((id: string, additive: boolean) => {
     setSelected((prev) => toggleSelection(prev, id, additive));
   }, []);
+  const selectMany = useCallback((ids: string[], additive: boolean) => {
+    setSelected((prev) => (additive ? [...new Set([...prev, ...ids])] : ids));
+  }, []);
   const clearSelection = useCallback(() => setSelected((prev) => (prev.length ? [] : prev)), []);
   const deleteSelected = useCallback(() => {
     const ids = selectedRef.current;
@@ -627,6 +630,12 @@ export default function App() {
         copySelection();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") {
+        if (tool !== "select") return;
+        e.preventDefault();
+        setSelected(notesRef.current.map((n) => n.id));
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
         e.preventDefault();
         pasteClipboard();
@@ -651,7 +660,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, pause, play, deleteSelected, clearSelection, copySelection, pasteClipboard, nudge]);
+  }, [playing, pause, play, deleteSelected, clearSelection, copySelection, pasteClipboard, nudge, tool]);
 
   /** 导入/换难度前先把播放停掉，否则旧的音频时钟会把 now 顶飞 */
   const stopPlayback = useCallback(() => {
@@ -1193,6 +1202,9 @@ export default function App() {
           onShowGrid={setShowGrid}
           hitSound={hitSound}
           onHitSound={setHitSound}
+          selectedCount={selected.length}
+          onCopy={copySelection}
+          onPaste={pasteClipboard}
         />
         <Playfield
           ref={playfieldRef}
@@ -1200,6 +1212,7 @@ export default function App() {
           notes={viewNotes}
           selected={selected}
           onSelect={selectNote}
+          onSelectMany={selectMany}
           onClearSelection={clearSelection}
           linkStyle={linkStyle}
           chains={chains}

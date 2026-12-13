@@ -26,6 +26,7 @@ import { buildGrid, barAt } from "../grid";
 import { bpmAt, snapStepMs, snapTime } from "../snap";
 import { findSlideNode } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
+import { notesInRect } from "../boxSelect";
 import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
 
@@ -41,6 +42,20 @@ const TOP_GROUP_X: Record<Side, number> = {
 const GUTTER_X = PAD + RULER_W + SIDE_W;
 
 type Hit = { side: Side; kind: "main" | "top"; lane: number };
+
+type DragBox = {
+  mode: "chain" | "select";
+  side: Side;
+  kind: "main" | "top";
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** 按在音符上时记下 id（选择工具单击时用） */
+  startId: string | null;
+  /** Shift 追加选择 */
+  additive: boolean;
+};
 
 function LaneBackground({ side }: { side: Side }) {
   return (
@@ -94,6 +109,7 @@ const Playfield = forwardRef<
   place: { fly: number; vo: boolean; random: boolean };
   selected: string[];
   onSelect: (id: string, additive: boolean) => void;
+  onSelectMany: (ids: string[], additive: boolean) => void;
   onClearSelection: () => void;
   linkStyle: { straight: boolean; arrow: boolean };
     playing: boolean;
@@ -142,6 +158,7 @@ const Playfield = forwardRef<
   place,
   selected,
   onSelect,
+  onSelectMany,
   onClearSelection,
   linkStyle,
     playing,
@@ -167,9 +184,7 @@ const Playfield = forwardRef<
   const waveRef = useRef<HTMLCanvasElement>(null);
   const nowRef = useRef(0);
   const [h, setH] = useState(0);
-  const [band, setBand] = useState<
-    { side: Side; kind: "main" | "top"; x1: number; y1: number; x2: number; y2: number } | null
-  >(null);
+  const [band, setBand] = useState<DragBox | null>(null);
   const [win, setWin] = useState({ from: -1e6, to: -1e6 });
   const winRef = useRef(win);
   const judgeRef = useRef<HTMLSpanElement>(null);
@@ -179,9 +194,7 @@ const Playfield = forwardRef<
   const durationRef = useRef(0);
   durationRef.current = duration;
   const judgeStamp = useRef(0);
-  const dragRef = useRef<
-    { side: Side; kind: "main" | "top"; x1: number; y1: number; x2: number; y2: number } | null
-  >(null);
+  const dragRef = useRef<DragBox | null>(null);
   // setNow 是通过 ref 暴露给父组件的：BPM 事件放 ref 里，避免闭包捕获旧值
   const bpmRef = useRef(bpmEvents);
   bpmRef.current = bpmEvents;
@@ -552,17 +565,22 @@ const Playfield = forwardRef<
   const onMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
 
-    if (tool === "chain") {
+    if (tool === "chain" || tool === "select") {
       const hit = laneAt(e.clientX, e.clientY);
-      if (!hit) return;
+      if (tool === "chain" && !hit) return;
       const rect = fieldRef.current!.getBoundingClientRect();
-      const drag = {
-        side: hit.side,
-        kind: hit.kind,
-        x1: e.clientX - rect.left,
-        y1: hit.y,
-        x2: e.clientX - rect.left,
-        y2: hit.y,
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const drag: DragBox = {
+        mode: tool === "chain" ? "chain" : "select",
+        side: hit?.side ?? "red",
+        kind: hit?.kind ?? "main",
+        x1: x,
+        y1: y,
+        x2: x,
+        y2: y,
+        startId: idAt(e),
+        additive: e.shiftKey,
       };
       dragRef.current = drag;
       setBand(drag);
@@ -685,6 +703,24 @@ const Playfield = forwardRef<
     setBand(null);
     holdRef.current = null;
     if (!d) return;
+
+    if (d.mode === "select") {
+      const moved = Math.abs(d.x2 - d.x1) > 3 || Math.abs(d.y2 - d.y1) > 3;
+      if (!moved) {
+        // 单击：点中音符就选它，点空白就清空
+        if (d.startId) onSelect(d.startId, d.additive);
+        else if (!d.additive) onClearSelection();
+        return;
+      }
+      const picked = notesInRect(notes, {
+        x1: d.x1,
+        x2: d.x2,
+        fromTime: yToTime(d.y1),
+        toTime: yToTime(d.y2),
+      });
+      if (picked.length || !d.additive) onSelectMany(picked.map((n) => n.id), d.additive);
+      return;
+    }
 
     // 框选：允许多条轨道（随机音符会被分到不同轨道）
     const picked = chainCandidates(notes, {
@@ -876,7 +912,7 @@ const Playfield = forwardRef<
 
         {bandRect && (
           <div
-            className="chainband"
+            className={`chainband${band?.mode === "select" ? " chainband--select" : ""}`}
             style={{
               left: bandRect.left,
               width: bandRect.width,
