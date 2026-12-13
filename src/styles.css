@@ -908,52 +908,52 @@ button {
   z-index: 2;
 }
 
-.note--red {
+.note.note--red {
   background-image: url("/assets/parts/vo_red.png");
 }
 
-.note--blue {
+.note.note--blue {
   background-image: url("/assets/parts/vo_blue.png");
 }
 
 /* voFlag = 2：直着下落的 VO 音符 */
 /* 斜入（voFlag 2/3/6）：金色心形贴图 */
-.note--vo {
+.note.note--vo {
   background-image: url("/assets/parts/vo_gold_red.png");
 }
 
-.note--vo.note--blue {
+.note.note--vo.note--blue {
   background-image: url("/assets/parts/vo_gold_blue.png");
 }
 
 /* 随机轨音符、flags 带 0x01 的音符：普通圆贴图 */
-.note--random,
-.note--plain {
+.note.note--random,
+.note.note--plain {
   background-image: url("/assets/parts/note_red.png");
 }
 
-.note--random.note--blue,
-.note--plain.note--blue {
+.note.note--random.note--blue,
+.note.note--plain.note--blue {
   background-image: url("/assets/parts/note_blue.png");
 }
 
-.note--top {
+.note.note--top {
   width: 34px;
   height: 34px;
   background-image: url("/assets/parts/top_red.png");
 }
 
-.note--top.note--blue {
+.note.note--top.note--blue {
   background-image: url("/assets/parts/top_blue.png");
 }
 
-.note--target {
+.note.note--target {
   width: 36px;
   height: 36px;
   background-image: url("/assets/parts/target_red.png");
 }
 
-.note--target.note--blue {
+.note.note--target.note--blue {
   background-image: url("/assets/parts/target_blue.png");
 }
 
