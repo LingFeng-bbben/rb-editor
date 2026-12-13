@@ -82,7 +82,7 @@ export function validateChart(c: ChartData): Issue[] {
       out.push({ level: "error", text: `BPM 数值非法（${ev.bpm}）` });
     }
   }
-  if (!c.bpmEvents.length) out.push({ level: "error", text: "没有任何 BPM 事件" });
+  if (!c.bpmEvents.length) out.push({ level: "error", text: "至少需要一条 BPM 线（没有任何 BPM 事件）" });
 
   for (const l of c.links) {
     if (!ids.has(l.from) || !ids.has(l.to)) {

@@ -99,6 +99,7 @@ const Playfield = forwardRef<
     onUpdateNote: (id: string, patch: Partial<MNote>) => void;
     onRemoveNote: (id: string) => void;
     onAddBpm: (time: number, bpm: number) => void;
+  onMoveBpm: (index: number, time: number) => void;
     onAddLink: (from: string, to: string) => void;
   onRemoveLinks: (keys: string[]) => void;
   onRemoveBpm: (time: number) => void;
@@ -149,6 +150,7 @@ const Playfield = forwardRef<
     onUpdateNote,
     onRemoveNote,
     onAddBpm,
+  onMoveBpm,
     onAddLink,
   onRemoveLinks,
   onRemoveBpm,
@@ -457,7 +459,6 @@ const Playfield = forwardRef<
   const yToTime = (y: number) => nowRef.current + (judgeY - y) / pxPerMs();
 
   // 当前 BPM（用于吸附）：按点击位置所在 BPM 段算
-  const currentBpm = bpmAt(bpmEvents, nowRef.current);
   const snapMs = snapStepMs(bpmEvents, nowRef.current, quant);
   const snap = (t: number) => snapTime(bpmEvents, t, quant);
 
@@ -561,6 +562,8 @@ const Playfield = forwardRef<
   const [pendingPos, setPendingPos] = useState<{ x: number; y: number } | null>(null);
   const [slideStart, setSlideStart] = useState<{ id: string; lane: number } | null>(null);
   const holdRef = useRef<{ id: string; startTime: number } | null>(null);
+  /** BPM 工具：正在拖动的 BPM 线（index 是 bpmEvents 里的下标） */
+  const bpmDragRef = useRef<{ index: number; startY: number; moved: boolean } | null>(null);
 
   const onMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -617,21 +620,17 @@ const Playfield = forwardRef<
       });
       holdRef.current = { id: newId, startTime: t };
     } else if (tool === "bpm") {
-      // 点到已有 BPM 线上：改数值或留空删除
       // 8px 内的 BPM 线算命中（比按拍长更符合点击手感）
-      const hitEvent = nearestBpm(bpmEvents, t, 8 / pxPerMs());
-      if (hitEvent && hitEvent.time > 0) {
-        const v = window.prompt("BPM（留空删除）", String(hitEvent.bpm));
-        if (v === null) return;
-        if (v.trim() === "") {
-          onRemoveBpm(hitEvent.time);
-          return;
-        }
-        const num = Number(v);
-        if (Number.isFinite(num) && num > 0) onAddBpm(hitEvent.time, num);
+      const tRaw = yToTime(hit.y);
+      const hitEvent = nearestBpm(bpmEvents, tRaw, 8 / pxPerMs());
+      if (hitEvent) {
+        // 按住已有 BPM 线 → 拖动改时间；没拖动就当作单击，弹窗改数值/删除
+        const index = bpmEvents.findIndex((e) => e.time === hitEvent.time);
+        bpmDragRef.current = { index, startY: hit.y, moved: false };
+        e.preventDefault();
         return;
       }
-      const v = window.prompt("新的 BPM", String(currentBpm));
+      const v = window.prompt("新的 BPM", String(bpmAt(bpmEvents, tRaw)));
       const num = Number(v);
       if (v && Number.isFinite(num) && num > 0) onAddBpm(t, num);
     } else if (tool === "reflect") {
@@ -674,6 +673,14 @@ const Playfield = forwardRef<
       setPendingPos({ x: e.clientX - rect.left, y: y - nowRef.current * pxPerMs() });
     }
 
+    // BPM 工具：拖动已有 BPM 线，实时改时间（网格跟着走）
+    const bd = bpmDragRef.current;
+    if (bd && tool === "bpm") {
+      if (Math.abs(y - bd.startY) > 2) bd.moved = true;
+      if (bd.moved) onMoveBpm(bd.index, Math.round(yToTime(y)));
+      return;
+    }
+
     if (dragRef.current) {
       const d = dragRef.current;
       d.x2 = e.clientX - rect.left;
@@ -698,6 +705,25 @@ const Playfield = forwardRef<
   };
 
   const finishDrag = () => {
+    const bd = bpmDragRef.current;
+    if (bd) {
+      bpmDragRef.current = null;
+      if (!bd.moved) {
+        // 没拖动 = 单击 BPM 线：弹窗改数值（留空删除）
+        const ev = bpmEvents[bd.index];
+        if (ev) {
+          const v = window.prompt("BPM（留空删除）", String(ev.bpm));
+          if (v === null) return;
+          if (v.trim() === "") {
+            onRemoveBpm(ev.time);
+            return;
+          }
+          const num = Number(v);
+          if (Number.isFinite(num) && num > 0) onAddBpm(ev.time, num);
+        }
+      }
+      return;
+    }
     const d = dragRef.current;
     dragRef.current = null;
     setBand(null);
@@ -754,6 +780,14 @@ const Playfield = forwardRef<
               .map((l) => `${l.from}-${l.to}`)
           : [];
       if (lit.length) onRemoveLinks(lit);
+      return;
+    }
+    // BPM 工具：右键只删 BPM 线，不碰音符
+    if (tool === "bpm") {
+      const rect = fieldRef.current!.getBoundingClientRect();
+      const t = yToTime(e.clientY - rect.top);
+      const ev = nearestBpm(bpmEvents, t, 8 / pxPerMs());
+      if (ev) onRemoveBpm(ev.time);
       return;
     }
     const id = idAt(e);

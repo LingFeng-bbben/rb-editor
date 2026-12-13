@@ -8,13 +8,13 @@ import { pxPerMs, setZoom } from "./geometry";
 import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
-import { exportPackage, COPY_ONLY_ENTRIES } from "./rb/exportRb";
+import { exportPackage, CHART_ENTRY, COPY_ONLY_ENTRIES } from "./rb/exportRb";
 import { hasError, validateChart, type Issue } from "./rb/validate";
 import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { assignRandomLanes } from "./rb/random";
-import { nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
+import { nearestBpm, removeBpmAt, setBpmTimeAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { addChain, toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
 import { copyNotes, pasteNotes, type Clip } from "./clipboard";
@@ -862,9 +862,11 @@ export default function App() {
   const exportIssues = useCallback((): Issue[] => {
     const charts = collectCharts();
     const issues: Issue[] = [];
+    const raw = pkgRef.current?.raw ?? baseRef.current;
     for (const d of DIFFS) {
       const c = charts[d];
-      if (!c.notes.length) continue;
+      // 和 exportPackage 的口径一致：没有音符、源包也没有这个难度时不导出，就不用校验
+      if (!c.notes.length && !raw[CHART_ENTRY[d]]) continue;
       for (const i of validateChart(c)) issues.push({ ...i, text: `${d}：${i.text}` });
     }
     // 复用原始包时检查一下副本条目是否齐全（缺了客户端可能不显示曲名/预览图）
@@ -1021,6 +1023,14 @@ export default function App() {
     (time: number) => {
       touch(`bpmrm:${time}`);
       setBpmEvents((prev) => removeBpmAt(prev, time));
+    },
+    [touch],
+  );
+  /** 拖动 BPM 线：只改时间，不越过相邻事件 */
+  const moveBpm = useCallback(
+    (index: number, time: number) => {
+      touch(`bpmmove:${index}`, false); // 拖动过程合并成一步
+      setBpmEvents((prev) => setBpmTimeAt(prev, index, time));
     },
     [touch],
   );
@@ -1252,6 +1262,7 @@ export default function App() {
           onAddLink={addLink}
           onRemoveLinks={removeLinks}
           onRemoveBpm={removeBpm}
+          onMoveBpm={moveBpm}
           onSlideNode={addSlideNode}
           onRemoveSlideNode={dropSlideNode}
           nearestBpm={nearestBpm}

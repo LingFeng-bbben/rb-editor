@@ -6,7 +6,8 @@ import { buildInfoXml, ENTRY_NAMES } from "./packageWrite";
 import { resizeCover } from "./cover";
 import type { ChartData, Difficulty, ProjectMeta } from "../project";
 
-const ABBR: Record<Difficulty, string> = {
+/** 难度 → 谱面条目名 */
+export const CHART_ENTRY: Record<Difficulty, string> = {
   Basic: "note_bas",
   Medium: "note_med",
   Hard: "note_har",
@@ -40,7 +41,7 @@ export async function exportPackage(o: ExportOptions): Promise<Uint8Array> {
 
   for (const diff of ["Basic", "Medium", "Hard"] as Difficulty[]) {
     const chart = o.charts[diff];
-    const entry = ABBR[diff];
+    const entry = CHART_ENTRY[diff];
     // 源包没有这个难度、编辑器里也是空的：不凭空加一个空谱面
     if ((!chart || !chart.notes.length) && !o.raw?.[entry]) continue;
     let end = 0;

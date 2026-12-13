@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { upsertBpm, removeBpmAt, nearestBpm } from "./bpmEdit";
+import { upsertBpm, removeBpmAt, nearestBpm, setBpmTimeAt } from "./bpmEdit";
 import type { BpmEvent } from "./project";
 
 const base: BpmEvent[] = [
@@ -32,13 +32,38 @@ describe("removeBpmAt", () => {
     expect(out.map((e) => e.time)).toEqual([0, 2000]);
   });
 
-  it("不能删除 time=0 的初始段", () => {
+  it("删除 time=0 的初始段也允许（导出时校验至少一条）", () => {
     const out = removeBpmAt(base, 0);
-    expect(out).toHaveLength(3);
+    expect(out.map((e) => e.time)).toEqual([1000, 2000]);
+  });
+
+  it("可以删到一条不剩", () => {
+    expect(removeBpmAt([{ time: 0, bpm: 150 }], 0)).toEqual([]);
   });
 
   it("容差内的都算同一点", () => {
     expect(removeBpmAt(base, 1000.6).map((e) => e.time)).toEqual([0, 2000]);
+  });
+});
+
+describe("setBpmTimeAt", () => {
+  it("改中间事件的时间", () => {
+    const out = setBpmTimeAt(base, 1, 1500);
+    expect(out.map((e) => e.time)).toEqual([0, 1500, 2000]);
+  });
+
+  it("不越过相邻事件（至少留 1ms）", () => {
+    expect(setBpmTimeAt(base, 1, 5000).map((e) => e.time)).toEqual([0, 1999, 2000]);
+    expect(setBpmTimeAt(base, 1, -50).map((e) => e.time)).toEqual([0, 1, 2000]);
+  });
+
+  it("第一条线不会拖成负数", () => {
+    expect(setBpmTimeAt(base, 0, -100)[0].time).toBe(0);
+    expect(setBpmTimeAt(base, 0, 500)[0].time).toBe(500);
+  });
+
+  it("index 非法时原样返回", () => {
+    expect(setBpmTimeAt(base, 9, 100)).toBe(base);
   });
 });
 

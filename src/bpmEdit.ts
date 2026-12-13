@@ -8,10 +8,30 @@ export function upsertBpm(events: BpmEvent[], time: number, bpm: number): BpmEve
   return [...rest, { time: t, bpm: v }].sort((a, b) => a.time - b.time);
 }
 
-/** 删除某个时间点附近的 BPM 事件（保留第一段：time=0） */
+/**
+ * 删除某个时间点附近的 BPM 事件。
+ * 允许删到一条不剩（导出前校验会拦住），也允许删掉 time=0 的初始段。
+ */
 export function removeBpmAt(events: BpmEvent[], time: number, tol = 1): BpmEvent[] {
-  const keep = events.filter((e) => !(Math.abs(e.time - time) <= tol && e.time > 0));
-  return keep.length ? keep : events;
+  return events.filter((e) => Math.abs(e.time - time) > tol);
+}
+
+/**
+ * 拖动 BPM 线：改第 index 条事件的时间，但不越过相邻事件（至少留 1ms 间隔），
+ * 也不允许为负。时间取整到毫秒。
+ */
+export function setBpmTimeAt(events: BpmEvent[], index: number, time: number): BpmEvent[] {
+  if (index < 0 || index >= events.length) return events;
+  const sorted = events.map((e, i) => ({ e, i })).sort((a, b) => a.e.time - b.e.time);
+  const pos = sorted.findIndex((x) => x.i === index);
+  if (pos < 0) return events;
+  const prev = pos > 0 ? sorted[pos - 1].e.time : undefined;
+  const next = pos + 1 < sorted.length ? sorted[pos + 1].e.time : undefined;
+  const lo = prev !== undefined ? prev + 1 : 0;
+  const hi = next !== undefined ? next - 1 : Number.MAX_SAFE_INTEGER;
+  if (lo > hi) return events;
+  const t = Math.max(lo, Math.min(hi, Math.round(time)));
+  return events.map((e, i) => (i === index ? { ...e, time: t } : e));
 }
 
 /** 找出离某个时间最近的 BPM 事件（用于点击编辑） */
