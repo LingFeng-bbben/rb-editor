@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
-> 状态：✅ 已完成（除背景音乐制作 `bgm`、预览片段 `pre` 之外的功能全部实现）
-> 测试：`pnpm test`（14 个文件 / 95 个用例）
+> 状态：✅ 已完成（背景音乐重编码、预览片段 `pre` 生成、自定义加密 key 按约定不做）
+> 测试：`pnpm test` —— 15 个文件 / 123 个用例
 
 ---
 
@@ -11,25 +11,27 @@
 | --- | --- | --- |
 | 导入 `.rb`（ZIP → Blowfish → info/RBFF/bgm） | ✅ | `src/rb/package.ts` |
 | 三难度独立编辑（Basic / Medium / Hard 各自一份谱面） | ✅ | `src/project.ts`、`src/App.tsx` |
-| 保存 / 打开工程 `.rbproj`（谱面 + info + 音频 + 封面） | ✅ | `src/rb/projFile.ts` |
-| 工程文件版本迁移（缺字段补默认值） | ✅ | `migrateProject()` |
+| 保存 / 打开工程 `.rbproj`（谱面 + info + 音频 + 封面 + 原包条目） | ✅ | `src/rb/projFile.ts` |
+| 工程文件版本迁移（v1 → v2，缺字段补默认值） | ✅ | `migrateProject()` |
 | 导出 `.rb`（RBFF 编码 + 加密 + 复用原包条目重新打包） | ✅ | `src/rb/rbffEncode.ts`、`src/rb/exportRb.ts` |
-| 导出前校验（音符/长按/slide/BPM/反射/chain），有 error 禁止导出 | ✅ | `src/rb/validate.ts` |
+| 打开工程后也能导出（原包条目存在工程里，bgm 用音频重新加密） | ✅ | `App.tsx`、`projFile.ts` |
+| 导出前校验（音符/长按/slide/BPM/反射/chain/重复入链/上排限制），有 error 禁止导出 | ✅ | `src/rb/validate.ts` |
 | 歌曲信息弹窗（13 个字段写回 `info`） | ✅ | `src/components/Dialogs.tsx` |
-| 封面弹窗（选图 → 写 artwork/artwork2x） | ✅ | 同上 |
-| 未保存标记 + 关页提示 | ✅ | `dirty` 状态 |
-| 预览时段 `pre`、背景音乐编码 | ⛔ 按约定不做 | — |
+| 封面弹窗（选图 → 导出时自动裁成 512 / 1024） | ✅ | 同上、`src/rb/cover.ts` |
+| 未保存标记 + 关页提示 + 新建/导入/打开前确认 | ✅ | `dirty`、`confirmDiscard()` |
+| 预览时段 `pre`、背景音乐重新编码、自定义 key | ⛔ 按约定不做 | — |
 
 ## 2. 编辑
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
 | 放置/拖动成 hold/右键删除 | ✅ | Playfield 鼠标工具 |
-| 放置参数（飞行时间 / VO 方向 / 随机轨道） | ✅ | 新建音符写入 `fly` / `vo` / `voDir` / `random`；VO 音符 `position` 存方向、`voFlag=2`；随机轨避开被长按占用的轨道 |
-| 量化吸附跟随局部 BPM | ✅ | `src/snap.ts` |
+| 放置参数（飞行时间 / VO / 随机轨道） | ✅ | 新建音符写入 `fly` / `vo` / `random`；VO 音符 `voFlag=2`、`position` 仍是轨道；随机轨避开被长按/slide 占用的轨道 |
+| 已选音符批量改 VO / 随机 | ✅ | 工具栏开关同时作用到选中音符 |
+| 量化吸附跟随局部 BPM | ✅ | `src/snap.ts`，格点原点与网格一致 |
 | BPM 事件新增 / 改值 / 删除 | ✅ | `src/bpmEdit.ts`，点已有 BPM 线弹窗（留空删除） |
 | slide 多段编辑（连续追加节点 / 右键删节点） | ✅ | `src/slideEdit.ts` |
-| chain 框选成链、右键拆链 | ✅ | — |
+| chain 框选成链、右键拆链、重框时从旧链摘除 | ✅ | `src/selection.ts` 的 `addChain` |
 | 反射连线（跨侧、按时间定父级、预览跟手、右键删、悬停实线） | ✅ | — |
 | 选中 / Shift 多选 / Delete 批量删除 | ✅ | `src/selection.ts` |
 | 撤销 / 重做（按难度独立、拖动合并） | ✅ | `historyRef` |
@@ -44,10 +46,11 @@
 | 倍速 0.5x / A-B 循环 | ✅ |
 | 谱面延迟（编辑器设置，不写进谱面） | ✅ |
 | 缩放 25%–400% + 持久化 | ✅ |
-| 滚轮滚动（方向/缩放换算/同步起播点） | ✅ |
+| 滚轮滚动（方向/缩放换算/同步起播点）与方向键微调（±200ms / Shift ±1000ms） | ✅ |
 | 播放条当前小节号 / 时间 / 进度 | ✅ |
 | 网格（按 BPM 分段、段内独立细分） | ✅ |
-| 可视区池化（长 hold 跨窗口不裁剪） | ✅ |
+| 可视区池化（长 hold / 多段 slide 跨窗口不裁剪） | ✅ |
+| 全局快捷键（输入框内不触发；Ctrl+Shift+O 打开工程） | ✅ |
 
 ## 4. 外观
 
@@ -63,15 +66,22 @@
 | 文件 | 覆盖 |
 | --- | --- |
 | `src/grid.test.ts` / `grid.boundary.test.ts` | 网格分段、变速点、窗口裁剪、`barAt` |
-| `src/snap.test.ts` | `bpmAt` / 步长 / 吸附 |
+| `src/snap.test.ts` | `bpmAt` / 步长 / 吸附 / 非 0 起点的格点原点 |
 | `src/bpmEdit.test.ts` | BPM 增改删、容差、最近事件 |
 | `src/slideEdit.test.ts` | slide 追加/删节点/退回音符/命中查找 |
-| `src/selection.test.ts` | 选中切换、批量删除、chain 组清理 |
-| `src/notes.test.ts` | 池化可见性（含超长 hold） |
-| `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间 |
+| `src/selection.test.ts` | 选中切换、批量删除、chain 增删与重复检测 |
+| `src/notes.test.ts` | 池化可见性（超长 hold、多段 slide） |
+| `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移与夹紧（含 slide 尾部、上排） |
+| `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间、往返（固定轨 / fly / 原始字段） |
 | `src/rb/random.test.ts` | 随机轨分配、链跟随链头、整段占轨 |
-| `src/rb/rbffEncode.test.ts` | 编码 → 解析往返 |
+| `src/rb/rbffEncode.test.ts` | 编码 → 解析往返、chain seg/time、fromNote、sameTimeReflects、额外 flags |
+| `src/rb/exportRb.test.ts` | 导出条目集合、note_* 重新生成、bgm 复用/补写、endTime |
 | `src/rb/blowfish.test.ts` | 加解密互逆 + 真实条目字节一致 |
-| `src/rb/validate.test.ts` | 导出前校验规则 |
-| `src/rb/projFile.test.ts` | 工程版本迁移 |
-| `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移、slide 路径、连线/链重映射 |
+| `src/rb/validate.test.ts` | 导出前校验规则（含重复入链、跨侧、上排限制、长按重叠） |
+| `src/rb/projFile.test.ts` | 工程版本迁移、打包/读取（含 base 条目与 key） |
+
+## 6. 已知限制
+
+- 客户端只认两把官方 key，导出沿用导入时识别到的 key；`SPEC.md` 里的“自定义 key”未实现。
+- 没有 AAC 编码器，无法生成新的 `bgm` / `pre`；工程会保留原包条目。
+- 3D 渲染/判定效果仍以客户端实机为准，编辑器只保证数据与时间轴正确。

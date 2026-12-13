@@ -1,85 +1,59 @@
-# RB Editor（界面草稿）
+# RB Editor
 
-Reflec Beat plus 谱面编辑器，React + Vite + TypeScript。
+REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯前端，WebAudio 播放。
 
-**当前阶段：只有界面**，没有谱面数据结构、音频播放、拖拽编辑、导入导出逻辑。
-用来先确认布局和交互形式。
+## 快速开始
 
 ```bash
 pnpm install
-pnpm dev      # http://localhost:5199
-pnpm build
+pnpm dev        # http://localhost:5199
+pnpm test       # vitest（15 文件 / 123 用例）
+pnpm typecheck  # tsc --noEmit
+pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
+
+开发时可以用 `?rb=/samples/xxx.rb` 直接加载 `public/samples` 里的谱面；`?dialog=song|cover|export`
+可以直接打开对应弹窗。
+
+## 功能
+
+- **导入 `.rb`**：ZIP → Blowfish 解密 → info / RBFF / bgm，自动识别 K1/K2；三难度各自独立。
+- **编辑**：音符 / 长按 / slide / BPM 变化 / 反射配对 / chain；选中、多选、复制粘贴、撤销重做。
+- **播放**：客户端固定 +1500ms 起播、判定线打击音、倍速、A-B 循环、谱面延迟、波形与频谱着色。
+- **工程**：`.rbproj`（谱面 + info + 音频 + 封面 + 原包图片条目），保存后可继续导出 `.rb`。
+- **导出**：重新生成 `info` / `note_*` / `artwork*`，`bgm` 缺失时用解码后的音频重新加密，
+  其余条目（`pre`、`title_*`、`artist_*`）原样复制；封面自动裁成 512 / 1024 两张 PNG。
 
 ## 目录
 
 ```
-src/
-  App.tsx                 顶栏 / 工具栏 / 轨道区 / 状态栏 / 弹窗挂载
-  geometry.ts             轨道几何常量、时间↔像素换算
-  mock.ts                 样例音符（红蓝各 10 个、反射配对、chain、BPM 变化）
-  components/
-    MenuBar.tsx           文件 / 编辑菜单、播放位置显示
-    Toolbar.tsx           量化、放置类型、随机轨道、飞行时间、VO
-    Playfield.tsx         小节线、网格、中央小节号与 BPM 标记、判定线、反射虚线
-    SideTrack.tsx         单侧 11 轨（TOP 2/1/0 + 6–0）与音符绘制
-    Dialogs.tsx           歌曲信息 / 封面裁剪 / 预览时段 / 导出
-  styles.css
-public/assets/            游戏素材（RBPoor + Colette）
-shots/                    截图（开发用，已 gitignore）
+src/App.tsx            顶栏/工具栏/场地组装，播放时钟、撤销栈、三难度、导入导出
+src/components/        MenuBar / Toolbar / Playfield / SideTrack / Dialogs
+src/rb/                rbff 解析、rbffEncode 编码、blowfish、keys、package、exportRb、projFile、cover
+src/project.ts         ChartData / MNote / ProjectMeta 等类型（空谱面、克隆、默认飞行时间）
+src/geometry.ts        轨道几何与时间↔像素换算
+src/grid.ts            网格与小节号（纯函数）
+src/snap.ts            局部 BPM 吸附（纯函数）
+src/bpmEdit.ts         BPM 事件增改删
+src/slideEdit.ts       slide 节点追加/删除
+src/selection.ts       选中态、chain 增删
+src/clipboard.ts       复制粘贴
+src/notes.ts           池化可见性（长按 / slide 整段判断）
+src/util.ts            时间格式化、下载、输入框判断等小工具
+docs/rb-notes.md       RBFF 字段语义（voFlag / flags / chain / 贴图映射）实测结论
+PLAN.md                功能清单与测试覆盖
 ```
 
-## 素材
+## 还没做（按约定不做）
 
-- `public/assets/*.png`、`public/assets/colette/*.png`：来自 RBPoor 的 long / slide / judgeline / topslot 与 Colette 的 ti_bg、光环
-- `public/assets/parts/*.png`：从 `gm_parts1@2x.png` 切出的单色音符（红 / 蓝 / 上排 / VO / 反射目标 / 金环 / slide 箭头）
+- 背景音乐重新编码（导出直接复用原包 `bgm`，或用工程里解码后的音频重新加密）。
+- 预览片段 `pre` 生成（需要 AAC 编码；工程会原样保留原包的 `pre`）。
+- 自定义加密 key（客户端只认官方两把 key，导出沿用导入时识别到的那把）。
 
-蓝色音符不是滤镜，是图谱里真实的蓝色 sprite。
+## 约定
 
-## 交互约定（已确认）
-
-- **量化**：2 / 3 / 4 / 6 / 8 / 12 / 16 / 24 / 32 / 64 / 128 分音（显示为 1/2 … 1/128），网格随之变化。
-- **音符工具**：点一下 = 单音符，按住向下拖 = 长按（工具栏不再单独提供「长按」）。
-- **slide 工具**：只能拖出 slide，从起点拖到终点。
-- **BPM 工具**：点一下轨道弹小输入框填新 BPM。
-- **BPM 显示**：每个 BPM 事件是一条横贯轨道的黄线，左端写数值；工程默认在开头有一条 BPM 线。
-- **随机轨道**：勾选后仍然可以点轨道，音符显示为半透明闪烁（表示导出时 `position = 0xFFFF`）；
-  工具栏「重新随机」重新分配这些音符的落点。
-- **反射**：工具栏「放置 → 反射目标」或「编辑 → 设置反射目标」进入配对模式；
-  点源音符、再点目标音符完成配对；右键移除该音符的目标，不处理父级。
-- **贴图语义**：上排（TOP）轨道只能是绿色音符；外黄圈的红/蓝音符 = 反射目标（Just Reflec，放在普通轨道）；
-  金色放射光环 = 同侧同时押（会闪，只和同一侧配对）。
-- **isTop 只看位置**：音符放在绿色 TOP 轨上就是 `isTop = 1`，放在普通轨道就是 `0`，导出时不做任何转换。
-- **slide 画法**：金色光带（粗细和音符同宽、两端圆角）+ 沿线箭头音符 + 末端半圆盖；
-  箭头按 lane 等分、落在轨道中心，只分左右朝向不旋转；半圆盖随路径旋转。
-- **中间栏**：留给音频波形，当前是占位图形。
-- **导出加密**：默认 Konami 两把 key；自定义 = 任意字符串 → MD5 → 64 位 key。
-
-## 还没做
-
-- 谱面数据模型、撤销重做、工程文件（JSON）读写
-- 点击放置 / 右键删除 / 长按拖拽生成 long 与 slide
-- WebAudio 播放、判定线发声、试听
-- 反射配对交互、chain 编辑
-- `.rb` 打包导出（加密、info、图片、音频）
-
-## 说明
-
-`?dialog=export|cover|song|preview` 可以直接打开对应弹窗，方便截图。
-
-
-## 已实现（导入 + 播放）
-
-- **导入 .rb**：文件 → 导入 .rb 谱面（也可用 ?rb=/samples/xxx.rb 直接载入）。ZIP → Blowfish 解密 → 解析 info / RBFF / bgm，自动识别 K1/K2。
-- **谱面解析**：44 字节头 + 变长音符记录 + BPM 事件 + slide 表；position = 0xFFFF 的音符在编辑器里先给一个预览轨道。
-- **难度切换**：右上角 tab 直接切 Basic / Medium / Hard，三份谱面各自独立。
-- **播放**：WebAudio 播放 bgm，判定线固定、谱面滚动；空格播放/暂停，底部播放条可拖动跳转。
-- **波形**：中间列显示解码后的真实波形，和时间轴同一坐标。
-- **chain 框选**：chain 工具下单轨纵向框选 → 成链（红/蓝/绿直线）；右键拆链。
-
-## 开发用
-
-`ash
-pnpm dev
-# 浏览器打开 http://localhost:5199/?rb=/samples/test2.rb 可直接载入示例谱面
-`
+- 纯逻辑放在可测试的模块里，组件只做组装；新增逻辑配单测。
+- 不要凭空猜格式：`docs/rb-notes.md` 的结论都来自官方谱统计 / 探针 / 实机。
+- 客户端是判据：渲染与导出的正确性以实机表现为准，不以格式文档的字面描述为准。
+- 导出必须自洽：`flags & 0x08` 必须跟 12 字节 chain 块；`reflectNote[]` 必须置 `0x20`；
+  `position = 0xFFFF` 表示随机轨；chain 的 `seg` / `time` 由链内顺序和相邻时间差推导。

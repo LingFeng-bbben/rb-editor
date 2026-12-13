@@ -7,63 +7,79 @@
 REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，WebAudio，纯前端。
 
 - 谱面格式 `.rb`（ZIP + Blowfish 变体加密 + RBFF 二进制），解析/编码/加解密都在 `src/rb/`。
-- 工程文件 `.rbproj`（自研 zip：谱面 + info + 音频 + 封面）。
-- 三难度（Basic / Medium / Hard）各自独立的数据，存在 `chartsRef`，切换难度会存旧读新。
+- 工程文件 `.rbproj`（自研 zip：谱面 + info + 音频 + 封面 + 原包图片条目）。
+- 三难度（Basic / Medium / Hard）各自独立，切换难度会存旧读新。
 
 ## 常用命令
 
 ```powershell
-pnpm dev            # 开发服务器，固定端口 5199
-pnpm test           # vitest，单元测试（当前 14 文件 / 100 用例）
-pnpm build          # tsc -b && vite build
+pnpm dev         # 开发服务器，固定端口 5199
+pnpm test        # vitest，单元测试（当前 15 文件 / 123 用例）
+pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
+pnpm build       # tsc -b && vite build
 ```
 
-开发时用 `?rb=/samples/xxx.rb` 直接加载 `public/samples` 里的谱面调试。
+开发时用 `?rb=/samples/xxx.rb` 直接加载 `public/samples` 里的谱面调试，
+`?dialog=song|cover|export` 直接打开弹窗。
 （`public/samples`、`shots` 都在 `.gitignore` 里，属本地测试素材。）
 
 ## 目录
 
 ```
-src/App.tsx              顶栏/工具栏/场地的组装，播放时钟、撤销栈、三难度
+src/App.tsx              顶栏/工具栏/场地的组装，播放时钟、撤销栈、三难度、导入导出
 src/components/          MenuBar / Toolbar / Playfield / SideTrack / Dialogs
-src/rb/                  rbff 解析、rbffEncode 编码、blowfish、keys、package、exportRb、projFile
-src/project.ts           ChartData / ProjectMeta 等类型
+src/rb/                  rbff 解析、rbffEncode 编码、blowfish、keys、package、packageWrite、
+                         exportRb、projFile、cover、toEditor、random、validate
+src/project.ts           ChartData / MNote / ProjectMeta、空谱面、克隆、默认 flyTime
+src/geometry.ts          轨道几何常量、时间↔像素换算、全局缩放
 src/grid.ts              网格与小节号（纯函数）
 src/snap.ts              局部 BPM 吸附（纯函数）
 src/bpmEdit.ts           BPM 事件增改删
 src/slideEdit.ts         slide 节点追加/删除
-src/selection.ts         选中态
+src/selection.ts         选中态、chain 增删与重复检测
 src/clipboard.ts         复制粘贴
-src/notes.ts             池化可见性判断
-docs/rb-notes.md         **RBFF 字段语义（voFlag / flags / 贴图映射）实测结论**
+src/notes.ts             池化可见性（长按 / slide 整段）
+src/util.ts              时间格式化、下载、输入框判断、clamp
+docs/rb-notes.md         **RBFF 字段语义（voFlag / flags / chain / 贴图映射）实测结论**
 PLAN.md                  功能清单与测试覆盖
 ```
 
 ## 约定
 
-1. **每轮改动跑 `pnpm test` 与 `tsc --noEmit`，然后 commit**（提交信息写清改了什么）。
-2. **纯逻辑必须放到可测试的模块里**（`grid.ts` / `snap.ts` / `slideEdit.ts` / `rb/*`），组件里只做组装。新增逻辑要配单测。
-3. **不要凭空猜格式**：`docs/rb-notes.md` 里的结论都来自官方谱统计或实机探针。若发现与文档冲突，先做探针再改代码，并同步更新文档。
-4. **导出必须自洽**：写 `flags & 0x08` 就必须跟 12 字节 chain 块；写 `reflectNote[]` 就必须置 `0x20`；`position=0xFFFF` 表示随机轨。
-5. **客户端是判据**：编辑器渲染/导出的正确性以 REFLEX BEAT plus 客户端实机表现为准，不以格式文档的字面描述为准（格式文档在 voFlag 的「VO」描述上就是错的）。
+1. **每轮改动跑 `pnpm test`、`pnpm typecheck`，然后 commit**（提交信息写清改了什么）。
+2. **纯逻辑必须放到可测试的模块里**，组件里只做组装。新增逻辑要配单测。
+3. **不要凭空猜格式**：`docs/rb-notes.md` 里的结论都来自官方谱统计 / 探针 / 实机。
+   若发现与文档冲突，先做探针再改代码，并同步更新文档。
+4. **导出必须自洽**：写 `flags & 0x08` 就必须跟 12 字节 chain 块；写 `reflectNote[]` 就必须置 `0x20`；
+   `position=0xFFFF` 表示随机轨；chain 的 `seg` = 链内序号，`time` = 下一颗 hit - 本颗 hit。
+5. **客户端是判据**：编辑器渲染/导出的正确性以 REFLEX BEAT plus 客户端实机表现为准，
+   不以格式文档的字面描述为准（格式文档在 voFlag 的「VO」描述上就是错的）。
+6. **一次性补丁脚本不要入库**：`scripts/` 里那 150 个改源码的 `patch_*.py` 已经删掉，
+   需要保留的分析脚本放 `tools/`，用相对路径，不要写死 `E:\...`。
 
 ## 已知坑
 
-- **Windows 文件占用**：dev server 在跑时，Vite 的文件监听会锁住 `src/`、`docs/`，此时 `edit`/`write` 可能报 `ReplaceFileW EIO`。先停掉 dev server（或 kill 5199 端口进程）再改文件，改完再起来。
-- **PowerShell 引号**：不要用 here-string 或内联 `python -c "...\"..."` 写含引号的 TS/JS，容易被转义吃掉。把补丁写成 `scripts/patch_xxx.py` 再执行，或直接用 `edit` 工具。
+- **不要用 PowerShell 改源码**：本机 `pwsh` 是 Windows PowerShell 5.1，`Get-Content` 默认按 ANSI 读，
+  中文注释会被写成乱码。改文件用编辑工具；批量处理用 Node/Python 脚本并显式 `encoding="utf-8"`。
+- **Windows 文件占用**：dev server 在跑时，Vite 的文件监听会锁住 `src/`、`docs/`，此时
+  `edit`/`write` 可能报 `ReplaceFileW EIO`。先停掉 dev server（或 kill 5199 端口进程）再改文件。
 - **Vite 端口锁**：`pnpm dev` 若提示「Found another Vite dev process」，说明 5199 上还有残留进程，先 kill 再起。
 - **文件名含空格/单引号**（如 `Everybody's Rich.rb`）时，PowerShell 里要用双引号包裹路径。
-- **zip 条目要求**：条目必须 stored（不压缩）、长度 8 字节对齐、尾部 `[明文长度 u32][密文长度 u32]`（均大端），长度 = `(明文+7) & ~7`。任何一条不符合，客户端直接报「该曲包加密数据损坏」。
+- **zip 条目要求**：条目必须 stored（不压缩）、长度 8 字节对齐、尾部 `[明文长度 u32][密文长度 u32]`（均大端），
+  长度 = `(明文+7) & ~7`。任何一条不符合，客户端直接报「该曲包加密数据损坏」。
 - **info plist 必须 UTF-8**：日文/中文曲名按 8 位截断会产生非法 UTF-8，客户端同样报「加密数据损坏」。
 
 ## 播放与时间轴
 
 - 客户端固定把音频起点后移 **1500ms**：谱面时间 0 = 音频 1500ms（`CLIENT_LEAD_MS`）。
 - 渲染用「静态布局 + 6 个 `.scroll-y` 层 transform」的方式平移，**不要改成逐帧 React 渲染**（会掉到 20fps 以下）。
-- 可视区池化：`noteVisible()` 判断音符是否落在窗口内；网格/链也只生成窗口内的。放大缩小时必须重算窗口并重新应用位移。
+- 可视区池化：`noteVisible()` 判断音符是否落在窗口内（长按看 `longTime`，slide 看路径末端）；
+  放大缩小时必须重算窗口并重新应用位移。
 - 谱面延迟（`rb-editor.delay`）只是编辑器设置：移动音频与波形，不改谱面数据，也不写进导出。
 
 ## 提交与发布
 
-- 主分支 `master`；构建产物 `dist/` 不入库。
-- 需要实机验证时：`adb push <包> /sdcard/Documents/rb/test/`，然后在客户端「导入曲包 → 扫描应用导入目录」，日志用 `adb logcat -d | Select-String 'W ReflectBeat'` 看每个包的结果。
+- 主分支 `master`；构建产物 `dist/`、`*.tsbuildinfo` 不入库。
+- CI（`.github/workflows/ci.yml`）跑 typecheck → test → build。
+- 需要实机验证时：`adb push <包> /sdcard/Documents/rb/test/`，然后在客户端「导入曲包 → 扫描应用导入目录」，
+  日志用 `adb logcat -d | Select-String 'W ReflectBeat'` 看每个包的结果。
