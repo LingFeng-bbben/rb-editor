@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { encodeRbff } from "./rbffEncode";
 import { parseRbff } from "./rbff";
+import { buildInfoXml } from "./packageWrite";
 import type { ChartData } from "../project";
 import type { MNote } from "../mock";
 
@@ -113,5 +114,32 @@ describe("RBFF 编码 → 解析 往返", () => {
     expect(back.notes[0].position).toBe(0xffff);
     expect(back.notes[1].position).toBe(4);
     expect(back.notes[0].voFlag).toBe(0);
+  });
+});
+
+describe("info plist 生成", () => {
+  it("日文/中文曲名按 UTF-8 编码，不丢字符", () => {
+    const bytes = buildInfoXml({
+      id: 999100066,
+      title: "魔理沙test",
+      titleHira: "まりさてすと",
+      artist: "ARM(IOSYS)",
+      levels: { basic: 5, medium: 9, hard: 11 },
+      bpmMin: 170,
+      bpmMax: 170,
+    } as never);
+    // 带 BOM
+    expect([bytes[0], bytes[1], bytes[2]]).toEqual([0xef, 0xbb, 0xbf]);
+    const xml = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(3));
+    expect(xml).toContain("魔理沙test");
+    expect(xml).toContain("まりさてすと");
+    expect(xml).toContain("<integer>999100066</integer>");
+    expect(xml).toContain("<key>Version</key>");
+  });
+
+  it("& < > 会被转义", () => {
+    const bytes = buildInfoXml({ title: "A&B<C>", levels: { basic: 1, medium: 1, hard: 1 } } as never);
+    const xml = new TextDecoder().decode(bytes.subarray(3));
+    expect(xml).toContain("A&amp;B&lt;C&gt;");
   });
 });
