@@ -26,6 +26,7 @@ import { buildGrid, barAt } from "../grid";
 import { bpmAt, snapStepMs, snapTime } from "../snap";
 import { findSlideNode } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
+import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
 import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
@@ -93,7 +94,7 @@ const Playfield = forwardRef<
     duration: number;
     lead: number;
     endTime: number;
-    onAddChain: (group: string[]) => void;
+    onAddChain: (group: string[], relane?: Record<string, number>) => void;
     onRemoveChain: (index: number) => void;
     onAddNote: (n: MNote) => void;
     onUpdateNote: (id: string, patch: Partial<MNote>) => void;
@@ -758,7 +759,15 @@ const Playfield = forwardRef<
       toTime: yToTime(d.y2),
     });
 
-    if (picked.length >= 2) onAddChain(picked.map((n) => n.id));
+    if (picked.length >= 2) {
+      // chain 必须同轨：非随机跨轨不合法；随机成员会被收拢到同一条轨
+      const plan = planChain(notes, picked.map((n) => n.id));
+      if (!plan.ok) {
+        window.alert(plan.error ?? "chain 不合法");
+        return;
+      }
+      onAddChain(plan.group, plan.relane);
+    }
   };
 
   const onContextMenu = (e: React.MouseEvent) => {

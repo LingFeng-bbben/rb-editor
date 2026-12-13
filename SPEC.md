@@ -204,7 +204,7 @@ Note {
 | --- | --- |
 | `Project` 内嵌 `charts: { Basic, Medium, Hard }`、`Note.reflectTo`、`preview` | `ChartData`（`notes/chains/bpmEvents/links/version/flyTime`）+ `ProjectMeta`；`MNote` 用 `slidePath` / `fly` / `raw` |
 | §4.2 slide「按住从起点拖到终点」 | 点击起点后连续点击追加节点（§9.2 的描述才成立） |
-| §4.5 chain 只作用在单条轨道上 | 实际是矩形框选，可以跨轨道（随机音符会落在不同轨）；链段在界面上画斜线 |
+| §4.5 chain 只作用在单条轨道上 | 实际是矩形框选；但 chain 成员仍必须同轨：随机音符会被立即收拢到同一轨并保持随机，非随机跨轨直接判不合法 |
 | §4.6 通用操作 | 新增「选择」工具：矩形框选（可跨轨道/跨侧，Shift 追加）、Ctrl+A 全选、Ctrl+C/V 复制粘贴到播放头 |
 | §4.3 BPM 只能点一下填数值 | BPM 线可以拖动改时间（用来让网格对齐音频，不越过相邻事件），右键直接删线；导出校验至少保留一条 |
 | §9.6「复制粘贴暂不做」 | 已实现（含连线与链） |

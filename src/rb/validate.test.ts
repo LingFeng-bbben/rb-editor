@@ -109,6 +109,24 @@ describe("validateChart", () => {
     expect(issues.some((i) => i.level === "error" && i.text.includes("同时在多条 chain"))).toBe(true);
   });
 
+  it("chain 里的非随机音符跨轨 → error；随机音符跨轨不算", () => {
+    const fixed = validateChart(
+      chart({
+        notes: [note({ id: "a", lane: 0 }), note({ id: "b", lane: 4 })],
+        chains: [["a", "b"]],
+      }),
+    );
+    expect(fixed.some((i) => i.level === "error" && i.text.includes("同一条轨道"))).toBe(true);
+
+    const random = validateChart(
+      chart({
+        notes: [note({ id: "a", lane: 0, random: true }), note({ id: "b", lane: 4, random: true })],
+        chains: [["a", "b"]],
+      }),
+    );
+    expect(random.some((i) => i.text.includes("同一条轨道"))).toBe(false);
+  });
+
   it("反射同侧 → warn", () => {
     const issues = validateChart(
       chart({ notes: [note({ id: "a" }), note({ id: "b" })], links: [{ from: "a", to: "b" }] }),

@@ -99,8 +99,24 @@ export function validateChart(c: ChartData): Issue[] {
 
   for (const g of c.chains) {
     if (g.length < 2) out.push({ level: "warn", text: "chain 少于两颗音符" });
+    const lanes = new Set<number>();
     for (const id of g) {
-      if (!ids.has(id)) out.push({ level: "error", text: `chain 引用了不存在的音符（${id}）` });
+      const n = byId.get(id);
+      if (!n) {
+        out.push({ level: "error", text: `chain 引用了不存在的音符（${id}）` });
+        continue;
+      }
+      // 随机音符导出时是 0xFFFF，不需要同轨；非随机成员必须同轨
+      if (!n.random) lanes.add(n.lane);
+    }
+    if (lanes.size > 1) {
+      out.push({
+        level: "error",
+        text: `chain 里的非随机音符必须在同一条轨道（${[...lanes]
+          .sort((a, b) => a - b)
+          .map((l) => l + 1)
+          .join("、")} 轨）`,
+      });
     }
   }
   for (const id of duplicateChainNotes(c.chains)) {

@@ -973,8 +973,14 @@ export default function App() {
   );
 
   const onAddChain = useCallback(
-    (group: string[]) => {
+    (group: string[], relane?: Record<string, number>) => {
       touch(`chain:${group.join(",")}`);
+      // 随机成员先收拢到同一轨（仍保持 random，导出还是 0xFFFF）
+      if (relane && Object.keys(relane).length) {
+        setNotes((prev) =>
+          prev.map((n) => (relane[n.id] === undefined ? n : { ...n, lane: relane[n.id] })),
+        );
+      }
       setChains((prev) => addChain(prev, group));
     },
     [touch],

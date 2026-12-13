@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（背景音乐重编码、预览片段 `pre` 生成、自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 18 个文件 / 151 个用例
+> 测试：`pnpm test` —— 19 个文件 / 157 个用例
 
 ---
 
@@ -31,7 +31,7 @@
 | 量化吸附跟随局部 BPM | ✅ | `src/snap.ts`，格点原点与网格一致 |
 | BPM 事件新增 / 改值 / 删除 / 拖动对齐网格 | ✅ | `src/bpmEdit.ts`；点空白新增、拖动已有线改时间（不越过相邻事件，导出/重新导入后保留原点）、右键删线；导出校验至少一条 |
 | slide 多段编辑（连续追加节点 / 右键删节点） | ✅ | `src/slideEdit.ts` |
-| chain 框选成链（可跨轨道）、右键拆链、重框时从旧链摘除 | ✅ | `src/chainSelect.ts`、`src/selection.ts` 的 `addChain`；跨轨道的链画斜线 |
+| chain 框选成链（必须同轨）、右键拆链、重框时从旧链摘除 | ✅ | `src/chainPlan.ts`、`src/chainSelect.ts`；随机音符会立即收拢到同一轨且保持随机，非随机跨轨判不合法；重框时从旧链摘除 |
 | 反射连线（跨侧、按时间定父级、预览跟手、右键删、悬停实线） | ✅ | — |
 | 选择工具：框选（跨轨道/跨侧、Shift 追加）、Ctrl+A 全选、单击选择/清空 | ✅ | `src/components/Playfield.tsx`、`src/boxSelect.ts` |
 | 选中 / Shift 多选 / Delete 批量删除 | ✅ | `src/selection.ts` |
@@ -75,6 +75,7 @@
 | `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移与夹紧（含 slide 尾部、上排） |
 | `src/placement.test.ts` | 入场/随机互斥：随机 ⇒ voFlag 2，直着下落 ⇒ 固定轨 |
 | `src/chainSelect.test.ts` | chain 框选：跨轨道、零宽拖拽、时间范围、同侧/同排过滤 |
+| `src/chainPlan.test.ts` | chain 同轨规则：随机收拢、非随机跨轨不合法、排序 |
 | `src/boxSelect.test.ts` | 选择工具框选：跨轨道/跨侧、时间范围、上排、排序 |
 | `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间、往返（固定轨 / fly / 原始字段） |
 | `src/rb/random.test.ts` | 随机轨分配、链跟随链头、整段占轨 |
