@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignRandomLanes } from "./random";
+import { assignRandomLanes, pickFreeLane } from "./random";
 import type { MNote } from "../mock";
 
 function n(over: Partial<MNote>): MNote {
@@ -164,5 +164,39 @@ describe("重新随机（reshuffle）", () => {
     const out = assignRandomLanes(chainNotes, 5, [["c0", "c1", "c2"]]);
     const lanes = out.map((x) => x.lane);
     expect(new Set(lanes).size).toBe(1);
+  });
+});
+
+describe("pickFreeLane（放置随机音符）", () => {
+  const hold = n({ id: "h", side: "red", lane: 3, time: 1000, kind: "long", longTime: 2000, random: false });
+  const notes = [hold];
+
+  it("不会选到被长按占用的轨道", () => {
+    for (let i = 0; i < 40; i++) {
+      expect(pickFreeLane(notes, "red", 1500)).not.toBe(3);
+    }
+  });
+
+  it("只在同侧找占用（另侧的同一个轨道可以用）", () => {
+    const blue = n({ id: "b", side: "blue", lane: 6, time: 1000, random: false });
+    const lane = pickFreeLane([...notes, blue], "red", 1200);
+    expect(lane).toBeGreaterThanOrEqual(0);
+    expect(lane).toBeLessThan(7);
+  });
+
+  it("距离很远的长按不算占用", () => {
+    const far = n({ id: "f", side: "red", lane: 0, time: 60000, kind: "long", longTime: 3000, random: false });
+    const lanes = new Set<number>();
+    for (let i = 0; i < 30; i++) lanes.add(pickFreeLane([far], "red", 1000));
+    expect(lanes.size).toBeGreaterThan(1);
+  });
+
+  it("轨道全被占时仍然返回合法值", () => {
+    const all = [0, 1, 2, 3, 4, 5, 6].map((lane, i) =>
+      n({ id: `x${i}`, side: "red", lane, time: 1000, random: false }),
+    );
+    const lane = pickFreeLane(all, "red", 1000);
+    expect(lane).toBeGreaterThanOrEqual(0);
+    expect(lane).toBeLessThan(7);
   });
 });

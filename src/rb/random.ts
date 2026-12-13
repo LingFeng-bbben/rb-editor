@@ -39,6 +39,24 @@ function pickLane(busy: Busy[], start: number, end: number, rnd: () => number): 
   return candidates[Math.floor(rnd() * candidates.length) % candidates.length];
 }
 
+/** 给一颗新音符挑一条没被占用的轨道（长按/音符都算占用） */
+export function pickFreeLane(
+  notes: MNote[],
+  side: "red" | "blue",
+  time: number,
+  rnd: () => number = Math.random,
+): number {
+  const busy: Busy[] = [];
+  for (const n of notes) {
+    if (n.side !== side) continue;
+    const start = n.time - EDGE;
+    const end = n.time + spanOf(n);
+    if (end < time - EDGE * 2 || start > time + EDGE * 2) continue; // 只考虑附近
+    busy.push({ lane: n.lane, start, end });
+  }
+  return pickLane(busy, time - EDGE, time + EDGE, rnd);
+}
+
 export function assignRandomLanes(
   notes: MNote[],
   seed: number,

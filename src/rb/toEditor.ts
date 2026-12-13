@@ -45,6 +45,7 @@ export function chartToNotes(chart: RbChart, seed = 1): MNote[] {
       kind,
       longTime: n.longTime,
       vo: n.voFlag === 2,
+      voDir: n.voFlag === 2 ? n.position : undefined,
       random: isRandom,
       target: targets.has(n.number),
     };

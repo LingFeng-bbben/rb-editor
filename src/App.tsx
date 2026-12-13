@@ -89,7 +89,7 @@ export default function App() {
     });
   }, []);
   // 新音符的放置参数（飞行时间 / VO / 随机轨）
-  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: true });
+  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, voDir: 3, random: true });
   const placeRef = useRef(place);
   placeRef.current = place;
   const patchPlace = useCallback((patch: Partial<Placement>) => {

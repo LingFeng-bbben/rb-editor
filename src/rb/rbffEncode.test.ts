@@ -33,7 +33,7 @@ describe("RBFF 编码 → 解析 往返", () => {
           { lane: 2, time: 3400 },
         ],
       }),
-      note({ id: "e", side: "red", lane: 6, time: 4000, random: true, vo: true }),
+      note({ id: "e", side: "red", lane: 6, time: 4000, random: true }),
     ];
     const chart: ChartData = {
       notes,
@@ -68,7 +68,7 @@ describe("RBFF 编码 → 解析 往返", () => {
     expect(d.type).toBe(2);
     expect(d.position).toBe(3);
     expect(e.position).toBe(0xffff);
-    expect(e.voFlag).toBe(2);
+    expect(e.voFlag).toBe(0);
 
     // 链
     expect(a.chain?.next).toBe(1);
@@ -81,5 +81,37 @@ describe("RBFF 编码 → 解析 往返", () => {
     expect(back.slides.map((s) => s.seg)).toEqual([0, 1]);
     expect(back.slides[0].time).toBe(3200 - 2400);
     expect(back.slides[0].number).toBe(3);
+  });
+
+  it("VO 音符：position 存方向、voFlag=2，往返不丢", () => {
+    const chart: ChartData = {
+      notes: [note({ id: "v", side: "red", lane: 5, time: 1000, vo: true, voDir: 5 })],
+      chains: [],
+      bpmEvents: [{ time: 0, bpm: 150 }],
+      links: [],
+      version: 14,
+      flyTime: 2400,
+    };
+    const back = parseRbff(encodeRbff(chart, { endTime: 4000 }));
+    expect(back.notes[0].voFlag).toBe(2);
+    expect(back.notes[0].position).toBe(5);
+  });
+
+  it("随机音符写 0xFFFF，固定音符写轨道号", () => {
+    const chart: ChartData = {
+      notes: [
+        note({ id: "r", side: "red", lane: 0, time: 1000, random: true }),
+        note({ id: "f", side: "blue", lane: 4, time: 2000 }),
+      ],
+      chains: [],
+      bpmEvents: [{ time: 0, bpm: 150 }],
+      links: [],
+      version: 14,
+      flyTime: 2400,
+    };
+    const back = parseRbff(encodeRbff(chart, { endTime: 4000 }));
+    expect(back.notes[0].position).toBe(0xffff);
+    expect(back.notes[1].position).toBe(4);
+    expect(back.notes[0].voFlag).toBe(0);
   });
 });

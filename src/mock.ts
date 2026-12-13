@@ -19,6 +19,8 @@ export interface MNote {
   vo?: boolean;
   /** 飞行时间（spawn → hit），新音符用工具设置，导出时写进 RBFF */
   fly?: number;
+  /** VO 入场方向 0–6（导出时写进 position） */
+  voDir?: number;
   slideTo?: { lane: number; time: number };
   /** 从谱面读出来的 slide 路径（含起点），按时间排序 */
   slidePath?: { lane: number; time: number }[];

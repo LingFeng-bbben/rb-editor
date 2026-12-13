@@ -25,6 +25,7 @@ import type { BandAnalysis } from "../spectrum";
 import { buildGrid, barAt } from "../grid";
 import { bpmAt, snapStepMs, snapTime } from "../snap";
 import { findSlideNode } from "../slideEdit";
+import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
 
 export interface PlayfieldHandle {
@@ -103,7 +104,7 @@ const Playfield = forwardRef<
   onRemoveSlideNode: (id: string, index: number) => void;
   nearestBpm: (events: { time: number; bpm: number }[], time: number, tol: number) => { time: number; bpm: number } | null;
   /** 新音符的放置参数 */
-  place: { fly: number; vo: boolean; random: boolean };
+  place: { fly: number; vo: boolean; voDir: number; random: boolean };
   selected: string[];
   onSelect: (id: string, additive: boolean) => void;
   onClearSelection: () => void;
@@ -581,15 +582,22 @@ const Playfield = forwardRef<
       }
       onClearSelection();
       const newId = `e${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+      // 随机轨：挑一条没被长按/音符占用的轨道；VO 音符的 position 存的是方向
+      const lane = place.vo
+        ? place.voDir
+        : place.random
+          ? pickFreeLane(notes, hit.side, t)
+          : hit.lane;
       onAddNote({
         id: newId,
         side: hit.side,
-        lane: place.random ? Math.floor(Math.random() * 7) : hit.lane,
+        lane,
         top: hit.kind === "top",
         time: t,
         kind: "note",
-        random: place.random,
+        random: place.vo ? false : place.random,
         vo: place.vo,
+        voDir: place.vo ? place.voDir : undefined,
         fly: place.fly,
       });
       holdRef.current = { id: newId, startTime: t };
