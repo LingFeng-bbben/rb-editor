@@ -916,6 +916,7 @@ button {
   background-image: url("/assets/parts/note_blue.png");
 }
 
+/* voFlag = 2：直着下落的 VO 音符 */
 .note--vo {
   background-image: url("/assets/parts/vo_red.png");
 }

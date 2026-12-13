@@ -92,9 +92,6 @@ export default function App() {
   const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, voDir: 3, random: true });
   const placeRef = useRef(place);
   placeRef.current = place;
-  const patchPlace = useCallback((patch: Partial<Placement>) => {
-    setPlace((prev) => ({ ...prev, ...patch }));
-  }, []);
 
   const [chains, setChains] = useState<string[][]>(() => CHAINS.map((g) => [...g]));
   const [notes, setNotes] = useState<MNote[]>(NOTES);
@@ -211,6 +208,19 @@ export default function App() {
     setChains((prev) => [...prev, ...out.chains.filter((g) => g.length >= 2)]);
     setSelected(out.notes.map((n) => n.id));
   }, [touch]);
+
+  const patchPlace = useCallback(
+    (patch: Partial<Placement>) => {
+      setPlace((prev) => ({ ...prev, ...patch }));
+      // 改「直着下落」时同时作用到选中的音符，方便批量把现有音符改成箭头
+      if (patch.vo !== undefined && selectedRef.current.length) {
+        const ids = selectedRef.current;
+        touch(`vo:${ids.join(",")}`);
+        setNotes((prev) => prev.map((n) => (ids.includes(n.id) ? { ...n, vo: patch.vo } : n)));
+      }
+    },
+    [touch],
+  );
 
   const selectNote = useCallback((id: string, additive: boolean) => {
     setSelected((prev) => toggleSelection(prev, id, additive));
@@ -1038,6 +1048,10 @@ export default function App() {
     return () => window.removeEventListener("contextmenu", block);
   }, []);
 
+  const selectedVo =
+    selected.length === 1 ? notes.find((n) => n.id === selected[0])?.vo : undefined;
+  const placeView = selectedVo === undefined ? place : { ...place, vo: selectedVo };
+
   shortcutsRef.current = {
     undo,
     redo,
@@ -1063,7 +1077,7 @@ export default function App() {
           tool={tool}
           onTool={setTool}
           onReshuffle={reshuffle}
-          place={place}
+          place={placeView}
           onPlace={patchPlace}
           theme={theme}
           onTheme={toggleTheme}
@@ -1125,7 +1139,7 @@ export default function App() {
           onSlideNode={addSlideNode}
           onRemoveSlideNode={dropSlideNode}
           nearestBpm={nearestBpm}
-          place={place}
+          place={placeView}
           onMakeSlide={makeSlide}
         />
       </div>
