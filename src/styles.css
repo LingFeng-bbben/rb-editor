@@ -917,12 +917,20 @@ button {
 }
 
 /* voFlag = 2：直着下落的 VO 音符 */
-/* 斜入（voFlag 2/3/6）：金色心形贴图 */
+/* 斜入（voFlag 2/3/6）：普通心形；只有「被反射的」才用金色心 */
 .note.note--vo {
-  background-image: url("/assets/parts/vo_gold_red.png");
+  background-image: url("/assets/parts/vo_red.png");
 }
 
 .note.note--vo.note--blue {
+  background-image: url("/assets/parts/vo_blue.png");
+}
+
+.note.note--vo.note--target {
+  background-image: url("/assets/parts/vo_gold_red.png");
+}
+
+.note.note--vo.note--target.note--blue {
   background-image: url("/assets/parts/vo_gold_blue.png");
 }
 
