@@ -14,6 +14,7 @@ import { hasError, validateChart, type Issue } from "./rb/validate";
 import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
+import { assignRandomLanes } from "./rb/random";
 import { nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
@@ -810,11 +811,13 @@ export default function App() {
   }, [collectCharts]);
 
   /** 重新随机轨道 */
+  /** 重新随机：只重排「随机轨」音符的轨道（链会跟着链头一起走），其它编辑不动 */
   const reshuffle = useCallback(() => {
-    const next = randSeed + 1;
-    setRandSeed(next);
-    if (chart) setNotes(chartToNotes(chart, next));
-  }, [chart, randSeed]);
+    const seed = randSeed + 1;
+    setRandSeed(seed);
+    touch(`reshuffle:${seed}`);
+    setNotes((prev) => assignRandomLanes(prev, seed, chartRef.current.chains));
+  }, [randSeed, touch]);
 
   const onCommand = useCallback(
     (c: Command) => {
