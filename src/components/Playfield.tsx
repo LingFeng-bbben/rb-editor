@@ -113,7 +113,6 @@ const Playfield = forwardRef<
   onSelect: (id: string, additive: boolean) => void;
   onSelectMany: (ids: string[], additive: boolean) => void;
   onClearSelection: () => void;
-  linkStyle: { straight: boolean; arrow: boolean };
     playing: boolean;
     onTogglePlay: () => void;
   /** 谱面延迟（ms），正值 = 谱面相对音频推后 */
@@ -121,11 +120,6 @@ const Playfield = forwardRef<
   onDelayChange: (v: number) => void;
   rate: number;
   onRate: (v: number) => void;
-  loopA: number | null;
-  loopB: number | null;
-  onLoopStart: () => void;
-  onLoopEnd: () => void;
-  onLoopClear: () => void;
     onSeek: (ms: number) => void;
     onZoom: (dir: number) => void;
     onScrollBy: (ms: number) => void;
@@ -163,18 +157,12 @@ const Playfield = forwardRef<
   onSelect,
   onSelectMany,
   onClearSelection,
-  linkStyle,
     playing,
     onTogglePlay,
   delay,
   onDelayChange,
   rate,
   onRate,
-  loopA,
-  loopB,
-  onLoopStart,
-  onLoopEnd,
-  onLoopClear,
     onSeek,
     onZoom,
     onScrollBy,
@@ -497,14 +485,6 @@ const Playfield = forwardRef<
     for (const l of links) {
       const a = point(l.from);
       const b = point(l.to);
-      if (linkStyle.straight) {
-        const d = segDist(mx, my, a.x, a.y, b.x, b.y);
-        if (d < bestD) {
-          bestD = d;
-          best = linkKey(l);
-        }
-        continue;
-      }
       const cx = (a.x + b.x) / 2;
       const cy = (a.y + b.y) / 2 - Math.min(46, Math.abs(a.x - b.x) * 0.12 + 18);
       let prevX = a.x;
@@ -920,7 +900,7 @@ const Playfield = forwardRef<
                 <path
                   d={`M ${a.x} ${a.y} Q ${mx} ${my} ${pendingPos.x} ${pendingPos.y}`}
                   className="linkpath linkpath--preview"
-                  markerEnd={linkStyle.arrow ? "url(#rb-arrow)" : undefined}
+                  markerEnd="url(#rb-arrow)"
                 />
               );
             })()}
@@ -932,13 +912,9 @@ const Playfield = forwardRef<
               return (
                 <path
                   key={`${l.from}-${l.to}`}
-                  d={
-                    linkStyle.straight
-                      ? `M ${a.x} ${a.y} L ${b.x} ${b.y}`
-                      : `M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`
-                  }
+                  d={`M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`}
                   className={`linkpath${hoverLinks.includes(linkKey(l)) ? " is-solid" : ""}`}
-                  markerEnd={linkStyle.arrow ? "url(#rb-arrow)" : undefined}
+                  markerEnd="url(#rb-arrow)"
                 />
               );
             })}
@@ -1015,23 +991,6 @@ const Playfield = forwardRef<
         >
           {rate === 1 ? "1x" : "0.5x"}
         </button>
-        <div className="transport__loop" title="A-B 循环：分别点 A / B 设起止，再点一次取消">
-          <button
-            className={`transport__btn transport__btn--small ${loopA !== null ? "is-on" : ""}`}
-            onClick={onLoopStart}
-          >
-            A
-          </button>
-          <button
-            className={`transport__btn transport__btn--small ${loopB !== null ? "is-on" : ""}`}
-            onClick={onLoopEnd}
-          >
-            B
-          </button>
-          <button className="transport__btn transport__btn--small" onClick={onLoopClear}>
-            ✕
-          </button>
-        </div>
         <label className="transport__delay" title="谱面相对音频的偏移，只是编辑器设置，不会写进谱面">
           延迟
           <input

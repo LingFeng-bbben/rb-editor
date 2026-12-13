@@ -64,28 +64,6 @@ export default function App() {
   selectedRef.current = selected;
   // 未保存标记
   const [dirty, setDirty] = useState(false);
-  // 主题
-  const [linkStyle, setLinkStyle] = useState<{ straight: boolean; arrow: boolean }>({
-    straight: false,
-    arrow: true,
-  });
-  const patchLinkStyle = useCallback((patch: Partial<{ straight: boolean; arrow: boolean }>) => {
-    setLinkStyle((prev) => ({ ...prev, ...patch }));
-  }, []);
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    localStorage.getItem("rb-editor.theme") === "light" ? "light" : "dark",
-  );
-  const toggleTheme = useCallback(() => {
-    setTheme((t) => {
-      const next = t === "dark" ? "light" : "dark";
-      try {
-        localStorage.setItem("rb-editor.theme", next);
-      } catch {
-        /* 忽略 */
-      }
-      return next;
-    });
-  }, []);
   // 新音符的放置参数（飞行时间 / 入场 / 随机轨）：默认直着下落的固定轨音符
   const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: false });
 
@@ -114,11 +92,6 @@ export default function App() {
   const [rate, setRate] = useState(1);
   const rateRef = useRef(rate);
   rateRef.current = rate;
-  // A-B 循环（毫秒，null = 未设置）
-  const [loopA, setLoopA] = useState<number | null>(null);
-  const [loopB, setLoopB] = useState<number | null>(null);
-  const loopRef = useRef<{ a: number | null; b: number | null }>({ a: null, b: null });
-  loopRef.current = { a: loopA, b: loopB };
 
   useEffect(() => {
     notesRef.current = notes;
@@ -348,6 +321,8 @@ export default function App() {
   const playfieldRef = useRef<PlayfieldHandle>(null);
   const nowRef = useRef(0);
   const playingRef = useRef(false);
+  /** 本次播放的起点：暂停时回到这里 */
+  const playStartRef = useRef(0);
 
   const pushNow = useCallback((t: number) => {
     nowRef.current = t;
@@ -471,18 +446,6 @@ export default function App() {
     }
     sm.pos = pos;
 
-    // A-B 循环：越过 B 就跳回 A
-    const { a, b } = loopRef.current;
-    if (a !== null && b !== null && b > a && pos >= b) {
-      offsetRef.current = a;
-      smoothRef.current = { perf: now, pos: a };
-      lastSyncRef.current = now;
-      void resync();
-      pushNow(a);
-      rafRef.current = requestAnimationFrame(tick);
-      return;
-    }
-
     pushNow(pos);
     rafRef.current = requestAnimationFrame(tick);
   }, [pushNow]);
@@ -492,6 +455,7 @@ export default function App() {
     await ctx.resume();
     const buf = bufferRef.current;
     if (!buf) return;
+    playStartRef.current = offsetRef.current;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
@@ -548,14 +512,15 @@ export default function App() {
 
   const pause = useCallback(() => {
     stopScheduler();
-    const ctx = ctxRef.current;
-    if (ctx) offsetRef.current = smoothRef.current.pos;
+    // 暂停时回到本次播放开始的位置
+    offsetRef.current = playStartRef.current;
+    pushNow(playStartRef.current);
     srcRef.current?.stop();
     srcRef.current = null;
     playingRef.current = false;
     setPlaying(false);
     stopTicking();
-  }, []);
+  }, [pushNow]);
 
   const seek = useCallback(
     (ms: number) => {
@@ -576,6 +541,7 @@ export default function App() {
       offsetRef.current = target;
       pushNow(target);
       smoothRef.current = { perf: performance.now(), pos: target };
+      if (playingRef.current) playStartRef.current = target;
       if (!playingRef.current) return;
       window.clearTimeout(resyncTimerRef.current);
       resyncTimerRef.current = window.setTimeout(() => {
@@ -672,6 +638,7 @@ export default function App() {
     }
     srcRef.current = null;
     offsetRef.current = 0;
+    playStartRef.current = 0;
     playingRef.current = false;
     setPlaying(false);
     stopTicking();
@@ -1124,6 +1091,7 @@ export default function App() {
       const target = Math.max(0, nowRef.current - deltaY * 3 * msPerPx);
       pushNow(target);
       offsetRef.current = target;
+      if (playingRef.current) playStartRef.current = target;
       if (!playingRef.current) return;
       // 播放中：先把平滑时钟的锚点挪过去，否则下一帧就会被 tick 拉回原位
       smoothRef.current = { perf: performance.now(), pos: target };
@@ -1187,7 +1155,7 @@ export default function App() {
   };
 
   return (
-    <div className="app" data-theme={theme}>
+    <div className="app">
       <MenuBar
         onCommand={onCommand}
         difficulty={difficulty}
@@ -1205,10 +1173,6 @@ export default function App() {
           onReshuffle={reshuffle}
           place={placeView}
           onPlace={patchPlace}
-          theme={theme}
-          onTheme={toggleTheme}
-          linkStyle={linkStyle}
-          onLinkStyle={patchLinkStyle}
           zoom={zoom}
           onZoom={zoomStep}
           showGrid={showGrid}
@@ -1227,7 +1191,6 @@ export default function App() {
           onSelect={selectNote}
           onSelectMany={selectMany}
           onClearSelection={clearSelection}
-          linkStyle={linkStyle}
           chains={chains}
           tool={tool}
           bpmEvents={bpmEvents}
@@ -1240,14 +1203,6 @@ export default function App() {
           onDelayChange={changeDelay}
           rate={rate}
           onRate={setRate}
-          loopA={loopA}
-          loopB={loopB}
-          onLoopStart={() => setLoopA((v) => (v === null ? Math.round(nowRef.current) : null))}
-          onLoopEnd={() => setLoopB((v) => (v === null ? Math.round(nowRef.current) : null))}
-          onLoopClear={() => {
-            setLoopA(null);
-            setLoopB(null);
-          }}
           onSeek={seek}
           onZoom={zoomStep}
           onScrollBy={scrollBy}

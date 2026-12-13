@@ -25,10 +25,6 @@ function Toolbar({
   onReshuffle,
   place,
   onPlace,
-  theme,
-  onTheme,
-  linkStyle,
-  onLinkStyle,
   zoom,
   onZoom,
   showGrid,
@@ -46,10 +42,6 @@ function Toolbar({
   onReshuffle: () => void;
   place: Placement;
   onPlace: (patch: Partial<Placement>) => void;
-  theme: "dark" | "light";
-  onTheme: () => void;
-  linkStyle: { straight: boolean; arrow: boolean };
-  onLinkStyle: (patch: Partial<{ straight: boolean; arrow: boolean }>) => void;
   zoom: number;
   onZoom: (dir: number) => void;
   showGrid: boolean;
@@ -105,15 +97,11 @@ function Toolbar({
           </button>
         </div>
         <p className="hint">
-          选择：拖框选音符（Shift 追加），Ctrl+C / Ctrl+V 复制粘贴
+          选择：框选，Shift 追加；音符：点/拖成长按
           <br />
-          音符：点一下放单音符，按住向下拖成长按
+          slide：拖轨迹；BPM：拖线改时间、右键删
           <br />
-          slide：拖出轨迹；BPM：点空白新增、拖动已有线改时间、右键删线
-          <br />
-          反射目标：先点源，再点目标
-          <br />
-          chain：框选（同轨；随机音符会被收拢到同一轨），右键拆链
+          反射：先点源再点目标；chain：框选（同轨）
         </p>
       </section>
 
@@ -131,7 +119,7 @@ function Toolbar({
             粘贴
           </span>
         </div>
-        <p className="hint">Ctrl+C 复制、Ctrl+V 粘贴到播放头；Delete 删除选中</p>
+        <p className="hint">Ctrl+C 复制、Ctrl+V 粘贴到播放头</p>
       </section>
 
       <section className="tb__section">
@@ -142,7 +130,7 @@ function Toolbar({
         <button className="mini-btn" onClick={onReshuffle}>
           重新随机
         </button>
-        <p className="hint">只有普通入场（voFlag 2）能随机；勾选随机会自动取消“直着下落”</p>
+        <p className="hint">只有普通入场能随机；勾随机会取消直着下落</p>
       </section>
 
       <section className="tb__section">
@@ -175,28 +163,19 @@ function Toolbar({
           <Check on={!place.vo} label="直着下落（voFlag = 0）" />
         </div>
         <p className="hint">
-          勾选 = 直着下落（voFlag 0，心形贴图，必须固定轨道）；
+          勾选 = 直着下落（voFlag 0，心形，固定轨）；
           <br />
-          不勾选 = 普通入场（voFlag 2，圆贴图，可随机）
+          不勾选 = 普通入场（voFlag 2，圆，可随机）
         </p>
       </section>
 
-      <section className="tb__section tb__section--last">
+      <section className="tb__section">
         <h3 className="tb__title">显示</h3>
         <div onClick={() => onShowGrid(!showGrid)}>
           <Check on={showGrid} label="小节线 / 量化线" />
         </div>
         <div onClick={() => onHitSound(!hitSound)}>
           <Check on={hitSound} label="判定线打击音" />
-        </div>
-        <div onClick={onTheme}>
-          <Check on={theme === "light"} label="亮色主题" />
-        </div>
-        <div onClick={() => onLinkStyle({ straight: !linkStyle.straight })}>
-          <Check on={linkStyle.straight} label="反射连线用直线" />
-        </div>
-        <div onClick={() => onLinkStyle({ arrow: !linkStyle.arrow })}>
-          <Check on={linkStyle.arrow} label="反射连线带箭头" />
         </div>
       </section>
 
