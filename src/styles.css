@@ -909,20 +909,23 @@ button {
 }
 
 .note--red {
-  background-image: url("/assets/parts/note_red.png");
-}
-
-.note--blue {
-  background-image: url("/assets/parts/note_blue.png");
-}
-
-/* voFlag = 2：直着下落的 VO 音符 */
-.note--vo {
   background-image: url("/assets/parts/vo_red.png");
 }
 
-.note--vo.note--blue {
+.note--blue {
   background-image: url("/assets/parts/vo_blue.png");
+}
+
+/* voFlag = 2：直着下落的 VO 音符 */
+/* 斜入（voFlag 2/3/6）与 flags 带 0x01 的音符用普通圆贴图 */
+.note--vo,
+.note--plain {
+  background-image: url("/assets/parts/note_red.png");
+}
+
+.note--vo.note--blue,
+.note--plain.note--blue {
+  background-image: url("/assets/parts/note_blue.png");
 }
 
 .note--top {

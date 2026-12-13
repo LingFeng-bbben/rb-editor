@@ -39,6 +39,7 @@ function NoteGlyph({
     n.vo ? "note--vo" : "",
     n.sim ? "note--sim" : "",
     n.random ? "note--random" : "",
+    n.plain ? "note--plain" : "",
     linked.has(n.id) ? "note--linked" : "",
     selected.includes(n.id) ? "note--selected" : "",
   ]

@@ -21,6 +21,8 @@ export interface MNote {
   fly?: number;
   /** VO 入场方向 0–6（导出时写进 position） */
   voDir?: number;
+  /** flags 的 0x01 位：客户端用普通圆贴图、不走箭头 */
+  plain?: boolean;
   slideTo?: { lane: number; time: number };
   /** 从谱面读出来的 slide 路径（含起点），按时间排序 */
   slidePath?: { lane: number; time: number }[];
