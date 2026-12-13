@@ -955,13 +955,24 @@ button {
   background-image: url("/assets/parts/top_blue.png");
 }
 
+/* 反射目标：心形音符用金色心，圆形音符（随机/0x01）用金色圆 */
 .note.note--target {
   width: 36px;
   height: 36px;
-  background-image: url("/assets/parts/target_red.png");
+  background-image: url("/assets/parts/vo_gold_red.png");
 }
 
 .note.note--target.note--blue {
+  background-image: url("/assets/parts/vo_gold_blue.png");
+}
+
+.note.note--target.note--random,
+.note.note--target.note--plain {
+  background-image: url("/assets/parts/target_red.png");
+}
+
+.note.note--target.note--random.note--blue,
+.note.note--target.note--plain.note--blue {
   background-image: url("/assets/parts/target_blue.png");
 }
 
