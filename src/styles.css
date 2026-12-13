@@ -917,13 +917,22 @@ button {
 }
 
 /* voFlag = 2：直着下落的 VO 音符 */
-/* 斜入（voFlag 2/3/6）与 flags 带 0x01 的音符用普通圆贴图 */
-.note--vo,
+/* 斜入（voFlag 2/3/6）：金色心形贴图 */
+.note--vo {
+  background-image: url("/assets/parts/vo_gold_red.png");
+}
+
+.note--vo.note--blue {
+  background-image: url("/assets/parts/vo_gold_blue.png");
+}
+
+/* 随机轨音符、flags 带 0x01 的音符：普通圆贴图 */
+.note--random,
 .note--plain {
   background-image: url("/assets/parts/note_red.png");
 }
 
-.note--vo.note--blue,
+.note--random.note--blue,
 .note--plain.note--blue {
   background-image: url("/assets/parts/note_blue.png");
 }
