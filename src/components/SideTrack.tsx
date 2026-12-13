@@ -198,17 +198,29 @@ export default function SideTrack({
   // 音符容器从表头下方开始，坐标要减去 HEADER_H
   const y0 = judgeY - HEADER_H;
 
-  // 链只画两端都在可见窗口内的段（池化后端点可能被裁掉）
+  // 链只画两端都在可见窗口内的段（池化后端点可能被裁掉）；允许跨轨道，所以画斜线
   const byId = new Map(mine.map((n) => [n.id, n]));
   const chainLinks = chains.flatMap((group) =>
     group.slice(0, -1).flatMap((id, idx) => {
       const na = byId.get(id);
       const nb = byId.get(group[idx + 1]);
       if (!na || !nb) return [];
-      const x = (na.top ? topLaneX(side, na.lane) : mainLaneX(side, na.lane)) - sideX(side);
+      const x1 = (na.top ? topLaneX(na.side, na.lane) : mainLaneX(na.side, na.lane)) - sideX(side);
+      const x2 = (nb.top ? topLaneX(nb.side, nb.lane) : mainLaneX(nb.side, nb.lane)) - sideX(side);
       const y1 = yFor(na.time, y0, 0);
       const y2 = yFor(nb.time, y0, 0);
-      return [{ key: `${id}-${group[idx + 1]}`, x, top: Math.min(y1, y2), h: Math.abs(y1 - y2), isTop: !!na.top }];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      return [
+        {
+          key: `${id}-${group[idx + 1]}`,
+          x: (x1 + x2) / 2,
+          y: (y1 + y2) / 2,
+          len: Math.max(1, Math.hypot(dx, dy)),
+          angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+          isTop: !!na.top,
+        },
+      ];
     }),
   );
 
@@ -240,11 +252,16 @@ export default function SideTrack({
         <div className="lanes-inner scroll-y">
           {chainLinks.map((l) => (
             <span
-            key={l.key}
-            className={`chainlink chainlink--${side}${l.isTop ? " chainlink--top" : ""}`}
-            style={{ left: l.x, top: l.top, height: l.h }}
-          />
-        ))}
+              key={l.key}
+              className={`chainlink chainlink--${side}${l.isTop ? " chainlink--top" : ""}`}
+              style={{
+                left: l.x,
+                top: l.y,
+                width: l.len,
+                transform: `translate(-50%, -50%) rotate(${l.angle}deg)`,
+              }}
+            />
+          ))}
           {mine.map((n) => (
             <NoteGlyph key={n.id} n={n} judgeY={y0} linked={linked} targets={targets} selected={selected} />
           ))}

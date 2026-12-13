@@ -102,7 +102,7 @@ function Toolbar({
           <br />
           反射目标：先点源，再点目标
           <br />
-          chain：在单条轨道上框选，右键拆掉链
+          chain：在轨道区框选（可跨轨道），右键拆掉链
         </p>
       </section>
 

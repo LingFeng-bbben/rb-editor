@@ -25,6 +25,7 @@ import type { BandAnalysis } from "../spectrum";
 import { buildGrid, barAt } from "../grid";
 import { bpmAt, snapStepMs, snapTime } from "../snap";
 import { findSlideNode } from "../slideEdit";
+import { chainCandidates } from "../chainSelect";
 import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
 
@@ -166,7 +167,9 @@ const Playfield = forwardRef<
   const waveRef = useRef<HTMLCanvasElement>(null);
   const nowRef = useRef(0);
   const [h, setH] = useState(0);
-  const [band, setBand] = useState<(Hit & { y1: number; y2: number }) | null>(null);
+  const [band, setBand] = useState<
+    { side: Side; kind: "main" | "top"; x1: number; y1: number; x2: number; y2: number } | null
+  >(null);
   const [win, setWin] = useState({ from: -1e6, to: -1e6 });
   const winRef = useRef(win);
   const judgeRef = useRef<HTMLSpanElement>(null);
@@ -176,7 +179,9 @@ const Playfield = forwardRef<
   const durationRef = useRef(0);
   durationRef.current = duration;
   const judgeStamp = useRef(0);
-  const dragRef = useRef<(Hit & { startY: number; endY: number }) | null>(null);
+  const dragRef = useRef<
+    { side: Side; kind: "main" | "top"; x1: number; y1: number; x2: number; y2: number } | null
+  >(null);
   // setNow 是通过 ref 暴露给父组件的：BPM 事件放 ref 里，避免闭包捕获旧值
   const bpmRef = useRef(bpmEvents);
   bpmRef.current = bpmEvents;
@@ -550,8 +555,17 @@ const Playfield = forwardRef<
     if (tool === "chain") {
       const hit = laneAt(e.clientX, e.clientY);
       if (!hit) return;
-      dragRef.current = { side: hit.side, kind: hit.kind, lane: hit.lane, startY: hit.y, endY: hit.y };
-      setBand({ side: hit.side, kind: hit.kind, lane: hit.lane, y1: hit.y, y2: hit.y });
+      const rect = fieldRef.current!.getBoundingClientRect();
+      const drag = {
+        side: hit.side,
+        kind: hit.kind,
+        x1: e.clientX - rect.left,
+        y1: hit.y,
+        x2: e.clientX - rect.left,
+        y2: hit.y,
+      };
+      dragRef.current = drag;
+      setBand(drag);
       e.preventDefault();
       return;
     }
@@ -644,8 +658,9 @@ const Playfield = forwardRef<
 
     if (dragRef.current) {
       const d = dragRef.current;
-      d.endY = y;
-      setBand({ side: d.side, kind: d.kind, lane: d.lane, y1: d.startY, y2: y });
+      d.x2 = e.clientX - rect.left;
+      d.y2 = y;
+      setBand({ ...d });
       return;
     }
 
@@ -671,14 +686,15 @@ const Playfield = forwardRef<
     holdRef.current = null;
     if (!d) return;
 
-    const t1 = yToTime(Math.min(d.startY, d.endY));
-    const t2 = yToTime(Math.max(d.startY, d.endY));
-    const tA = Math.min(t1, t2);
-    const tB = Math.max(t1, t2);
-    const picked = notes
-      .filter((n) => n.side === d.side && (d.kind === "top" ? !!n.top : !n.top) && n.lane === d.lane)
-      .filter((n) => n.time >= tA && n.time <= tB)
-      .sort((a, z) => a.time - z.time);
+    // 框选：允许多条轨道（随机音符会被分到不同轨道）
+    const picked = chainCandidates(notes, {
+      side: d.side,
+      top: d.kind === "top",
+      x1: d.x1,
+      x2: d.x2,
+      fromTime: yToTime(d.y1),
+      toTime: yToTime(d.y2),
+    });
 
     if (picked.length >= 2) onAddChain(picked.map((n) => n.id));
   };
@@ -736,10 +752,12 @@ const Playfield = forwardRef<
 
   const bandRect = (() => {
     if (!band) return null;
-    const cx = band.kind === "top" ? topLaneX(band.side, band.lane) : mainLaneX(band.side, band.lane);
-    const w = band.kind === "top" ? TOP_LANE_W : MAIN_LANE_W;
-    const top = Math.min(band.y1, band.y2);
-    return { left: cx - w / 2, width: w, top, height: Math.abs(band.y2 - band.y1) };
+    return {
+      left: Math.min(band.x1, band.x2),
+      width: Math.abs(band.x2 - band.x1),
+      top: Math.min(band.y1, band.y2),
+      height: Math.abs(band.y2 - band.y1),
+    };
   })();
 
   return (
