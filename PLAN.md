@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（背景音乐重编码、预览片段 `pre` 生成、自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 15 个文件 / 123 个用例
+> 测试：`pnpm test` —— 16 个文件 / 131 个用例
 
 ---
 
@@ -26,7 +26,7 @@
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
 | 放置/拖动成 hold/右键删除 | ✅ | Playfield 鼠标工具 |
-| 放置参数（飞行时间 / VO / 随机轨道） | ✅ | 新建音符写入 `fly` / `vo` / `random`；VO 音符 `voFlag=2`、`position` 仍是轨道；随机轨避开被长按/slide 占用的轨道 |
+| 放置参数（飞行时间 / VO / 随机轨道） | ✅ | 新建音符写入 `fly` / `vo` / `random`；勾选「直着下落」= `voFlag=0`（心形贴图，固定轨），不勾选 = `voFlag=2`（圆贴图，可随机）；`voFlag=0` 与随机互斥（`src/placement.ts`）；随机轨避开被长按/slide 占用的轨道 |
 | 已选音符批量改 VO / 随机 | ✅ | 工具栏开关同时作用到选中音符 |
 | 量化吸附跟随局部 BPM | ✅ | `src/snap.ts`，格点原点与网格一致 |
 | BPM 事件新增 / 改值 / 删除 | ✅ | `src/bpmEdit.ts`，点已有 BPM 线弹窗（留空删除） |
@@ -72,6 +72,7 @@
 | `src/selection.test.ts` | 选中切换、批量删除、chain 增删与重复检测 |
 | `src/notes.test.ts` | 池化可见性（超长 hold、多段 slide） |
 | `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移与夹紧（含 slide 尾部、上排） |
+| `src/placement.test.ts` | 入场/随机互斥：随机 ⇒ voFlag 2，直着下落 ⇒ 固定轨 |
 | `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间、往返（固定轨 / fly / 原始字段） |
 | `src/rb/random.test.ts` | 随机轨分配、链跟随链头、整段占轨 |
 | `src/rb/rbffEncode.test.ts` | 编码 → 解析往返、chain seg/time、fromNote、sameTimeReflects、额外 flags |

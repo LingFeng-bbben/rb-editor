@@ -568,8 +568,10 @@ const Playfield = forwardRef<
       }
       onClearSelection();
       const newId = `e${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+      // 直着下落（voFlag 0）必须是固定轨道，只有普通入场（voFlag 2）才能随机
+      const isRandom = place.random && place.vo;
       // 轨道：随机时挑空旷的一列，否则用点击位置
-      const lane = place.random ? pickFreeLane(notes, hit.side, t) : hit.lane;
+      const lane = isRandom ? pickFreeLane(notes, hit.side, t) : hit.lane;
       onAddNote({
         id: newId,
         side: hit.side,
@@ -577,7 +579,7 @@ const Playfield = forwardRef<
         top: hit.kind === "top",
         time: t,
         kind: "note",
-        random: place.random,
+        random: isRandom,
         vo: place.vo,
         fly: place.fly,
       });

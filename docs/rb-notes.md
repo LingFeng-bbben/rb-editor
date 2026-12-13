@@ -70,27 +70,36 @@ flags = 0x14                       // 0x10 | 0x04 常规
       | (raw.extraFlags & 0xC2)    // 导入时保留的 0x02 / 0x40 / 0x80
 ```
 
-## 贴图映射（与客户端录像逐帧对照）
+## 贴图映射（与客户端实机对照）
 
 | 情况 | 贴图 |
 | --- | --- |
-| 普通直落（固定轨） | `vo_red.png` / `vo_blue.png`（深色心形） |
-| 斜入（`voFlag=2`） | 同深色心形，贴图不区分 |
-| 反射目标（心形音符） | `vo_gold_red.png` / `vo_gold_blue.png`（金色心形） |
-| 反射目标 + 随机轨 / `0x01` | `target_red.png` / `target_blue.png`（金色圆） |
+| `voFlag = 0`（直着下落） | `vo_red.png` / `vo_blue.png`（心形贴图） |
+| `voFlag = 2`（普通入场） | `note_red.png` / `note_blue.png`（普通圆） |
+| 反射目标 + `voFlag=0` | `vo_gold_red.png` / `vo_gold_blue.png`（金色心形） |
+| 反射目标 + `voFlag=2` / 随机轨 / `0x01` | `target_red.png` / `target_blue.png`（金色圆） |
 | 随机轨、`0x01` | `note_red.png` / `note_blue.png`（普通圆） |
 | 上排 | `top_red.png` / `top_blue.png` |
-| slide | `slide_up/left/right_*.png` 箭头 |
+| slide | `slide_left/right_*.png` 箭头 |
 
 CSS 对应关系（选择器都限定到 `.note`，否则长按容器也会被贴图）：
 
 ```
-.note.note--red / --blue                 → 深色心（默认）
+.note.note--red / --blue                 → 心形（voFlag=0）
+.note.note--vo                           → 普通圆（voFlag=2）
 .note.note--random / .note--plain        → 普通圆
-.note.note--target                       → 金色心
-.note.note--target.note--random/--plain  → 金色圆
+.note.note--target                       → 金色心（voFlag=0 的反射目标）
+.note.note--target.note--vo/--random/--plain → 金色圆
 .note.note--top                          → 上排
 ```
+
+### 放置规则：`voFlag=0` 不能是随机轨
+
+客户端只在普通入场（`voFlag=2`）上做随机分配。编辑器里的约定是：
+
+- 勾选「直着下落」⇒ `voFlag=0` + 固定轨道；勾选「随机轨道」会自动取消直着下落。
+- 随机音符一律写 `voFlag=2`（`src/placement.ts` 的 `normalizePlacement` / `applyPlacementToNote`）。
+- 导入的官方谱里如果存在 `voFlag=0` + `position=0xFFFF`，编辑器原样保留（不改写导入数据）。
 
 ## 探针谱
 

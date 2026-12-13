@@ -1,13 +1,5 @@
 import { memo } from "react";
-
-export interface Placement {
-  /** 飞行时间 ms */
-  fly: number;
-  /** VO 入场（斜着下落） */
-  vo: boolean;
-  /** 随机轨道 */
-  random: boolean;
-}
+import type { Placement } from "../placement";
 
 export type Tool = "note" | "slide" | "bpm" | "reflect" | "chain";
 
@@ -122,7 +114,7 @@ function Toolbar({
         <button className="mini-btn" onClick={onReshuffle}>
           重新随机
         </button>
-        <p className="hint">随机音符半透明闪烁，可点轨道预览落点</p>
+        <p className="hint">只有普通入场（voFlag 2）能随机；勾选随机会自动取消“直着下落”</p>
       </section>
 
       <section className="tb__section">
@@ -154,7 +146,11 @@ function Toolbar({
         <div className="chk-row" onClick={() => onPlace({ vo: !place.vo })}>
           <Check on={!place.vo} label="直着下落（voFlag = 0）" />
         </div>
-        <p className="hint">勾选 = 直落（voFlag 0）；不勾选 = 斜着入场并用箭头贴图（voFlag 2）</p>
+        <p className="hint">
+          勾选 = 直着下落（voFlag 0，心形贴图，必须固定轨道）；
+          <br />
+          不勾选 = 普通入场（voFlag 2，圆贴图，可随机）
+        </p>
       </section>
 
       <section className="tb__section tb__section--last">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuBar, { type Command, type Difficulty } from "./components/MenuBar";
-import Toolbar, { type Tool, type Placement } from "./components/Toolbar";
+import Toolbar, { type Tool } from "./components/Toolbar";
+import { applyPlacementToNote, patchPlacement, type Placement } from "./placement";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
 import { CoverDialog, ExportDialog, SongInfoDialog } from "./components/Dialogs";
 import { pxPerMs, setZoom } from "./geometry";
@@ -85,8 +86,8 @@ export default function App() {
       return next;
     });
   }, []);
-  // 新音符的放置参数（飞行时间 / VO / 随机轨）
-  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: true });
+  // 新音符的放置参数（飞行时间 / 入场 / 随机轨）：默认直着下落的固定轨音符
+  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: false });
 
   const [chains, setChains] = useState<string[][]>([]);
   const [notes, setNotes] = useState<MNote[]>([]);
@@ -207,19 +208,14 @@ export default function App() {
 
   const patchPlace = useCallback(
     (patch: Partial<Placement>) => {
-      setPlace((prev) => ({ ...prev, ...patch }));
+      setPlace((prev) => patchPlacement(prev, patch));
       const ids = selectedRef.current;
       if (!ids.length) return;
+      if (patch.vo === undefined && patch.random === undefined) return;
       const set = new Set(ids);
-      // 放置参数里能作用到已选音符的：VO、随机轨
-      if (patch.vo !== undefined) {
-        touch(`vo:${ids.join(",")}`);
-        setNotes((prev) => prev.map((n) => (set.has(n.id) ? { ...n, vo: patch.vo } : n)));
-      }
-      if (patch.random !== undefined) {
-        touch(`random:${ids.join(",")}`);
-        setNotes((prev) => prev.map((n) => (set.has(n.id) ? { ...n, random: patch.random } : n)));
-      }
+      touch(`place:${ids.join(",")}`);
+      // 同一条规则也作用到选中音符：随机 ⇒ voFlag 2；直着下落 ⇒ 不能随机
+      setNotes((prev) => prev.map((n) => (set.has(n.id) ? applyPlacementToNote(n, patch) : n)));
     },
     [touch],
   );
@@ -1139,18 +1135,15 @@ export default function App() {
     return () => window.removeEventListener("contextmenu", block);
   }, []);
 
-  const selectedVo =
-    selected.length === 1 ? notes.find((n) => n.id === selected[0])?.vo : undefined;
-  const selectedRandom =
-    selected.length === 1 ? notes.find((n) => n.id === selected[0])?.random : undefined;
-  const placeView: Placement =
-    selectedVo === undefined && selectedRandom === undefined
-      ? place
-      : {
-          ...place,
-          vo: selectedVo ?? place.vo,
-          random: selectedRandom ?? place.random,
-        };
+  const selectedNote = selected.length === 1 ? notes.find((n) => n.id === selected[0]) : undefined;
+  // 随机音符只会是普通入场（voFlag 2），所以选中随机音符时「直着下落」显示为未勾选
+  const placeView: Placement = selectedNote
+    ? {
+        ...place,
+        vo: !!selectedNote.vo || !!selectedNote.random,
+        random: !!selectedNote.random,
+      }
+    : place;
 
   // 谱面结束时间（给滚动范围兜底）
   const chartEnd = useMemo(() => {

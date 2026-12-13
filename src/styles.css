@@ -835,11 +835,11 @@ button {
 }
 
 .lg--note::before {
-  background-image: url("/assets/parts/note_red.png");
+  background-image: url("/assets/parts/vo_red.png");
 }
 
 .lg--target::before {
-  background-image: url("/assets/parts/target_red.png");
+  background-image: url("/assets/parts/vo_gold_red.png");
   width: 16px;
   height: 16px;
 }
@@ -906,6 +906,10 @@ button {
   z-index: 2;
 }
 
+/* 贴图规则（与客户端对齐）：
+   voFlag = 0（直着下落）→ vo_* 心形贴图；
+   voFlag = 2（普通入场）→ note_* 普通圆贴图；
+   随机轨 / flags 0x01 → 普通圆；上排 → 三角。 */
 .note.note--red {
   background-image: url("/assets/parts/vo_red.png");
 }
@@ -914,22 +918,13 @@ button {
   background-image: url("/assets/parts/vo_blue.png");
 }
 
-/* voFlag = 2：直着下落的 VO 音符 */
-/* 斜入（voFlag 2/3/6）：普通心形；只有「被反射的」才用金色心 */
+/* voFlag = 2：普通入场的圆贴图 */
 .note.note--vo {
-  background-image: url("/assets/parts/vo_red.png");
+  background-image: url("/assets/parts/note_red.png");
 }
 
 .note.note--vo.note--blue {
-  background-image: url("/assets/parts/vo_blue.png");
-}
-
-.note.note--vo.note--target {
-  background-image: url("/assets/parts/vo_gold_red.png");
-}
-
-.note.note--vo.note--target.note--blue {
-  background-image: url("/assets/parts/vo_gold_blue.png");
+  background-image: url("/assets/parts/note_blue.png");
 }
 
 /* 随机轨音符、flags 带 0x01 的音符：普通圆贴图 */
@@ -953,7 +948,7 @@ button {
   background-image: url("/assets/parts/top_blue.png");
 }
 
-/* 反射目标：心形音符用金色心，圆形音符（随机/0x01）用金色圆 */
+/* 反射目标：心形音符（voFlag=0）用金色心，圆形音符（voFlag=2 / 随机 / 0x01）用金色圆 */
 .note.note--target {
   width: 36px;
   height: 36px;
@@ -964,11 +959,13 @@ button {
   background-image: url("/assets/parts/vo_gold_blue.png");
 }
 
+.note.note--target.note--vo,
 .note.note--target.note--random,
 .note.note--target.note--plain {
   background-image: url("/assets/parts/target_red.png");
 }
 
+.note.note--target.note--vo.note--blue,
 .note.note--target.note--random.note--blue,
 .note.note--target.note--plain.note--blue {
   background-image: url("/assets/parts/target_blue.png");

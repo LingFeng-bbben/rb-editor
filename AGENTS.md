@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 15 文件 / 123 用例）
+pnpm test        # vitest，单元测试（当前 16 文件 / 131 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -38,6 +38,7 @@ src/bpmEdit.ts           BPM 事件增改删
 src/slideEdit.ts         slide 节点追加/删除
 src/selection.ts         选中态、chain 增删与重复检测
 src/clipboard.ts         复制粘贴
+src/placement.ts         放置参数与入场/随机互斥规则
 src/notes.ts             池化可见性（长按 / slide 整段）
 src/util.ts              时间格式化、下载、输入框判断、clamp
 docs/rb-notes.md         **RBFF 字段语义（voFlag / flags / chain / 贴图映射）实测结论**
@@ -52,6 +53,8 @@ PLAN.md                  功能清单与测试覆盖
    若发现与文档冲突，先做探针再改代码，并同步更新文档。
 4. **导出必须自洽**：写 `flags & 0x08` 就必须跟 12 字节 chain 块；写 `reflectNote[]` 就必须置 `0x20`；
    `position=0xFFFF` 表示随机轨；chain 的 `seg` = 链内序号，`time` = 下一颗 hit - 本颗 hit。
+   **`voFlag=0`（直着下落，心形贴图）必须是固定轨道，不能随机；随机音符写 `voFlag=2`**
+   （规则集中在 `src/placement.ts`，不要在组件里另写一套）。
 5. **客户端是判据**：编辑器渲染/导出的正确性以 REFLEX BEAT plus 客户端实机表现为准，
    不以格式文档的字面描述为准（格式文档在 voFlag 的「VO」描述上就是错的）。
 6. **一次性补丁脚本不要入库**：`scripts/` 里那 150 个改源码的 `patch_*.py` 已经删掉，
