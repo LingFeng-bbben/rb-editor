@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { upsertBpm, removeBpmAt, nearestBpm, setBpmTimeAt } from "./bpmEdit";
+import { bpmEventsFromChart, upsertBpm, removeBpmAt, nearestBpm, setBpmTimeAt } from "./bpmEdit";
 import type { BpmEvent } from "./project";
 
 const base: BpmEvent[] = [
@@ -71,5 +71,29 @@ describe("nearestBpm", () => {
   it("在容差内返回最近的事件", () => {
     expect(nearestBpm(base, 1050, 100)?.time).toBe(1000);
     expect(nearestBpm(base, 1150, 100)).toBeNull();
+  });
+});
+
+describe("bpmEventsFromChart", () => {
+  it("普通谱面：补一条 time=0 的初始事件", () => {
+    const out = bpmEventsFromChart(150, [{ time: 1000, bpm: 180 }]);
+    expect(out).toEqual([
+      { time: 0, bpm: 150 },
+      { time: 1000, bpm: 180 },
+    ]);
+  });
+
+  it("第一条事件和 header 同 BPM 时保留它的时间（拖动对齐后的原点）", () => {
+    const out = bpmEventsFromChart(150, [{ time: 500, bpm: 150 }]);
+    expect(out).toEqual([{ time: 500, bpm: 150 }]);
+  });
+
+  it("第一条事件 BPM 不同时仍补 time=0", () => {
+    const out = bpmEventsFromChart(150, [{ time: 500, bpm: 180 }]);
+    expect(out.map((e) => e.time)).toEqual([0, 500]);
+  });
+
+  it("header 非法时退回 150", () => {
+    expect(bpmEventsFromChart(0, [])).toEqual([{ time: 0, bpm: 150 }]);
   });
 });

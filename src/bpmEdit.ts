@@ -34,6 +34,20 @@ export function setBpmTimeAt(events: BpmEvent[], index: number, time: number): B
   return events.map((e, i) => (i === index ? { ...e, time: t } : e));
 }
 
+/**
+ * 把谱面头里的 BPM + 事件表转成编辑器的 BPM 事件。
+ * 如果第一条事件和 header 的 BPM 相同、且时间 > 0，就把它当作网格原点保留下来
+ * （拖动第一根 BPM 线对齐音频后，导出再导入不会丢）。
+ */
+export function bpmEventsFromChart(header: number, bpms: BpmEvent[]): BpmEvent[] {
+  const list = bpms
+    .filter((b) => b.time > 0 && b.bpm > 0)
+    .sort((a, b) => a.time - b.time);
+  const h = header > 0 ? header : 150;
+  if (list.length && list[0].time > 0 && list[0].bpm === h) return list;
+  return [{ time: 0, bpm: h }, ...list];
+}
+
 /** 找出离某个时间最近的 BPM 事件（用于点击编辑） */
 export function nearestBpm(events: BpmEvent[], time: number, tol: number): BpmEvent | null {
   let best: BpmEvent | null = null;

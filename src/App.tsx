@@ -14,7 +14,7 @@ import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { assignRandomLanes } from "./rb/random";
-import { nearestBpm, removeBpmAt, setBpmTimeAt, upsertBpm } from "./bpmEdit";
+import { bpmEventsFromChart, nearestBpm, removeBpmAt, setBpmTimeAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { addChain, toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
 import { copyNotes, pasteNotes, type Clip } from "./clipboard";
@@ -711,11 +711,8 @@ export default function App() {
         chartsRef.current[diff] = {
           notes,
           chains: chartChains(c),
-          // 第一个 BPM 事件固定 time=0（谱面头的 bpm），其余按时间排；time=0 的重复事件丢掉
-          bpmEvents: [
-            { time: 0, bpm: c.bpm > 0 ? c.bpm : 150 },
-            ...c.bpms.filter((b) => b.time > 0 && b.bpm > 0).sort((a, b) => a.time - b.time),
-          ],
+          // 第一条事件和 header 同 BPM 时保留它的时间（拖动对齐网格后不丢原点）
+          bpmEvents: bpmEventsFromChart(c.bpm, c.bpms),
           links: chartLinks(c),
           version: c.version,
           flyTime: commonFly(notes),
