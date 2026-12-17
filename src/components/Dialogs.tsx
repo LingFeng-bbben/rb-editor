@@ -181,6 +181,11 @@ export function CoverDialog({
     [],
   );
 
+  // 封面异步载入（或弹窗先打开、包后加载）时同步预览；用户已选新图则不覆盖
+  useEffect(() => {
+    if (!bytes) setPreview(current);
+  }, [current, bytes]);
+
   const pick = async (file: File) => {
     const b = new Uint8Array(await file.arrayBuffer());
     setBytes(b);
@@ -193,12 +198,10 @@ export function CoverDialog({
   return (
     <Modal
       title="设置封面"
-      sub="写入 artwork / artwork2x 条目"
       onClose={onClose}
       wide
       footer={
         <>
-          <span className="dialog__note">导出时自动中心裁切成 512 / 1024 两张 PNG</span>
           <button className="btn" onClick={onClose}>
             取消
           </button>
@@ -212,20 +215,14 @@ export function CoverDialog({
       }
     >
       <div className="cover">
-        <div
-          className="dropzone"
-          onClick={() => inputRef.current?.click()}
-          style={{ cursor: "pointer" }}
-        >
+        <div className="dropzone" onClick={() => inputRef.current?.click()}>
           {preview ? (
-            <img src={preview} alt="封面" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 8 }} />
+            <img className="dropzone__preview" src={preview} alt="封面" />
           ) : (
             <div className="dropzone__thumb" />
           )}
           <span>点击选择图片</span>
-          <em>PNG / JPG</em>
         </div>
-        <p className="hint">选中后会立刻预览，点“应用”写入工程。</p>
         <input
           ref={inputRef}
           type="file"

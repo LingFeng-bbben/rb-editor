@@ -1711,10 +1711,8 @@ button {
 
 /* 封面 */
 .cover {
-  display: grid;
-  grid-template-columns: 190px 1fr;
-  gap: 20px;
-  align-items: start;
+  display: flex;
+  justify-content: center;
 }
 
 .dropzone {
@@ -1722,24 +1720,27 @@ button {
   flex-direction: column;
   align-items: center;
   gap: 7px;
+  width: 220px;
+  max-width: 100%;
   padding: 12px;
   border: 1px dashed #2c3a4f;
   border-radius: 10px;
   background: #0c121b;
   font-size: 11px;
   color: #93a2b8;
+  cursor: pointer;
 }
 
-.dropzone em {
-  font-style: normal;
-  font-size: 9.5px;
-  color: #5c6a80;
-}
-
+.dropzone__preview,
 .dropzone__thumb {
+  display: block;
   width: 100%;
   aspect-ratio: 1;
   border-radius: 8px;
+  object-fit: cover;
+}
+
+.dropzone__thumb {
   background: url("/assets/cover.png") center / cover no-repeat;
 }
 
