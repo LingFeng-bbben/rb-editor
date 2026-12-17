@@ -93,10 +93,6 @@ export default function App() {
     vo: true,
     random: false,
   });
-  // 在音符球中间显示下落速度（当前分音下的分子）
-  const [showSpeed, setShowSpeed] = useState(
-    () => localStorage.getItem("rb-editor.showSpeed") === "1",
-  );
   // 用绿色虚线圆环表示随机音符
   const [showRandom, setShowRandom] = useState(
     () => localStorage.getItem("rb-editor.showRandom") !== "0",
@@ -1145,15 +1141,6 @@ export default function App() {
     }
   }, [zoom]);
 
-  // 「显示下落速度」开关持久化
-  useEffect(() => {
-    try {
-      localStorage.setItem("rb-editor.showSpeed", showSpeed ? "1" : "0");
-    } catch {
-      /* 隐私模式忽略 */
-    }
-  }, [showSpeed]);
-
   // 「用绿色虚线表示随机音符」开关持久化
   useEffect(() => {
     try {
@@ -1245,9 +1232,9 @@ export default function App() {
     return { ...first, mixed, count: speeds.length };
   }, [selected, notes, bpmEvents, place.den]);
 
-  // 「显示下落速度」：每颗音符中间的球速标签（只显示当前分音下的分子）
+  // 「下落速度」工具激活时，每颗音符中间的球速标签（只显示当前分音下的分子）
   const speedLabels = useMemo(() => {
-    if (!showSpeed) return null;
+    if (tool !== "speed") return null;
     const map = new Map<string, string>();
     for (const n of viewNotes) {
       map.set(
@@ -1256,7 +1243,7 @@ export default function App() {
       );
     }
     return map;
-  }, [showSpeed, viewNotes, bpmEvents, place.den]);
+  }, [tool, viewNotes, bpmEvents, place.den]);
 
   // 有未保存修改时关页面提示
   useEffect(() => {
@@ -1332,8 +1319,6 @@ export default function App() {
           onPlace={patchPlace}
           bpm={placeBpm}
           selectedSpeed={selectedSpeed}
-          showSpeed={showSpeed}
-          onShowSpeed={setShowSpeed}
           showRandom={showRandom}
           onShowRandom={setShowRandom}
           zoom={zoom}
@@ -1359,6 +1344,7 @@ export default function App() {
           links={links}
           waveform={waveform}
           spectrum={spectrum}
+          flyTime={chartRef.current.flyTime}
           playing={playing}
           onTogglePlay={togglePlay}
           delay={delay}

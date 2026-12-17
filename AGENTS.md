@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 20 文件 / 188 用例）
+pnpm test        # vitest，单元测试（当前 20 文件 / 190 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -97,6 +97,8 @@ PLAN.md                  功能清单与测试覆盖
 - 暂停/停止会回到本次播放开始的位置（`playStartRef`），不要改成“停在当前位置”。
 - 下落时间：分母是当前分音（下拉 3/4/6/8/16），分子 = 当前分母下的个数（`5/4` = 5 拍）；音符里只存 `fly`（ms）；
   换分母只按比例换算分子、不改时长；换算统一走 `src/placement.ts`（`fractionToMs` / `speedOfNote` / `beatsToFraction`），BPM 取 hit 时刻。
+- 「下落速度」工具：按住音符拖动，每 40px 改 0.5 个当前分音下的分子（右/上增加，左/下减小，下限 0.5）；
+  绿字标签只在工具激活时显示，不再有「显示下落速度」开关。拖动计算走 `speedDragSteps` / `speedNumAfterDrag`。
 - Slide：点主轨生成 / 选中头，鼠标跟随黄色光带，再点追加拐点，右键确认；非创建状态右键 slide 节点删节点（含头），
   删头后下一个节点成为新头；右键普通音符照常删除；slide 创建强制固定轨道（不随机）。
 - 判定线打击音：1P / 2P 最多只开一侧（可以全关）；开启侧在该时间有 note 就播 own，没有而另一侧有则播 supplement；

@@ -28,7 +28,13 @@ import { slideNodes } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
 import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
-import { fractionToMs, randomEnabled } from "../placement";
+import {
+  fractionToMs,
+  randomEnabled,
+  speedDragSteps,
+  speedNumAfterDrag,
+  speedOfNote,
+} from "../placement";
 import SideTrack from "./SideTrack";
 
 export interface PlayfieldHandle {
@@ -91,6 +97,8 @@ const Playfield = forwardRef<
     links: { from: string; to: string }[];
     waveform: Waveform | null;
     spectrum: BandAnalysis | null;
+    /** 无 fly 时的默认下落时间 */
+    flyTime: number;
     duration: number;
     lead: number;
     endTime: number;
@@ -143,6 +151,7 @@ const Playfield = forwardRef<
     links,
     waveform,
     spectrum,
+    flyTime,
     duration,
     lead,
     endTime,
@@ -558,13 +567,24 @@ const Playfield = forwardRef<
   const holdRef = useRef<{ id: string; startTime: number } | null>(null);
   /** BPM 工具：正在拖动的 BPM 线（index 是 bpmEvents 里的下标） */
   const bpmDragRef = useRef<{ index: number; startY: number; moved: boolean } | null>(null);
+  /** 下落速度工具：当前拖动的音符与拖动起点 */
+  const speedDragRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    baseNum: number;
+    den: number;
+    bpm: number;
+    lastSteps: number;
+  } | null>(null);
 
-  // 切走 slide 工具时结束创建状态
+  // 切走 slide / 下落速度工具时结束当前状态
   useEffect(() => {
     if (tool !== "slide") {
       setSlideStart(null);
       setSlidePos(null);
     }
+    if (tool !== "speed") speedDragRef.current = null;
   }, [tool]);
 
   const onMouseDown = (e: React.MouseEvent) => {
@@ -589,6 +609,25 @@ const Playfield = forwardRef<
       };
       dragRef.current = drag;
       setBand(drag);
+      e.preventDefault();
+      return;
+    }
+
+    if (tool === "speed") {
+      const id = idAt(e);
+      const n = id ? noteById.get(id) : null;
+      if (!id || !n) return;
+      const speed = speedOfNote(n, bpmEvents, flyTime, place.den);
+      onSelect(id, e.shiftKey);
+      speedDragRef.current = {
+        id,
+        startX: e.clientX,
+        startY: e.clientY,
+        baseNum: speed.num,
+        den: place.den,
+        bpm: bpmAt(bpmEvents, n.time),
+        lastSteps: 0,
+      };
       e.preventDefault();
       return;
     }
@@ -712,6 +751,20 @@ const Playfield = forwardRef<
       return;
     }
 
+    // 下落速度工具：上/右拖增加绿字，下/左拖减小
+    const sd = speedDragRef.current;
+    if (sd && tool === "speed") {
+      const dx = e.clientX - sd.startX;
+      const dy = e.clientY - sd.startY;
+      const steps = speedDragSteps(dx, dy);
+      if (steps !== sd.lastSteps) {
+        const nextNum = speedNumAfterDrag(sd.baseNum, dx, dy);
+        onUpdateNote(sd.id, { fly: fractionToMs(nextNum, sd.den, sd.bpm) });
+        sd.lastSteps = steps;
+      }
+      return;
+    }
+
     if (dragRef.current) {
       const d = dragRef.current;
       d.x2 = e.clientX - rect.left;
@@ -736,6 +789,10 @@ const Playfield = forwardRef<
   };
 
   const finishDrag = () => {
+    if (speedDragRef.current) {
+      speedDragRef.current = null;
+      return;
+    }
     const bd = bpmDragRef.current;
     if (bd) {
       bpmDragRef.current = null;
@@ -883,7 +940,7 @@ const Playfield = forwardRef<
         onMouseMove={onMouseMove}
         onMouseUp={finishDrag}
         onMouseLeave={() => {
-          if (dragRef.current) finishDrag();
+          if (dragRef.current || speedDragRef.current) finishDrag();
           setPendingPos(null);
           setSlidePos(null);
         }}

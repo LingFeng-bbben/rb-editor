@@ -8,7 +8,7 @@ import {
   type Placement,
 } from "../placement";
 
-export type Tool = "select" | "note" | "slide" | "bpm" | "reflect" | "chain";
+export type Tool = "select" | "note" | "slide" | "bpm" | "reflect" | "chain" | "speed";
 
 export const QUANTS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128];
 
@@ -42,6 +42,11 @@ const TOOLS: { id: Tool; label: string; tip: string }[] = [
     id: "chain",
     label: "Chain",
     tip: "Chain：框选（成员必须同轨），右键拆链",
+  },
+  {
+    id: "speed",
+    label: "下落速度",
+    tip: "下落速度：按住音符拖动，向右/上拖增加、向左/下拖减小；每 40px 改 0.5 个绿字数值",
   },
 ];
 
@@ -103,6 +108,14 @@ function ToolIcon({ tool }: { tool: Tool }) {
           <path d="M8 12h8" />
         </svg>
       );
+    case "speed":
+      return (
+        <svg {...common}>
+          <path d="M4 16a8 8 0 1 1 16 0" />
+          <path d="M12 16l4.5-5.5" />
+          <circle cx="12" cy="16" r="1.5" fill="currentColor" stroke="none" />
+        </svg>
+      );
   }
 }
 
@@ -125,8 +138,6 @@ function Toolbar({
   onPlace,
   bpm,
   selectedSpeed,
-  showSpeed,
-  onShowSpeed,
   showRandom,
   onShowRandom,
   zoom,
@@ -156,8 +167,6 @@ function Toolbar({
     mixed: boolean;
     count: number;
   } | null;
-  showSpeed: boolean;
-  onShowSpeed: (v: boolean) => void;
   /** 用绿色虚线圆环表示随机音符 */
   showRandom: boolean;
   onShowRandom: (v: boolean) => void;
@@ -301,12 +310,6 @@ function Toolbar({
         </h3>
         <div onClick={() => onShowGrid(!showGrid)} title="显示小节线与量化细分线">
           <Check on={showGrid} label="小节线 / 量化线" />
-        </div>
-        <div
-          onClick={() => onShowSpeed(!showSpeed)}
-          title="在音符中间显示下落速度（当前分音下的分子）"
-        >
-          <Check on={showSpeed} label="显示下落速度" />
         </div>
         <div
           onClick={() => onShowRandom(!showRandom)}

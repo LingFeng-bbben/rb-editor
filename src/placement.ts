@@ -98,6 +98,22 @@ export function speedLabel(s: { num: number }): string {
   return formatNum(s.num);
 }
 
+/** 「下落速度」工具：每拖动 40px 改 0.5 个绿字数值，上/右为正，下/左为负 */
+export const SPEED_DRAG_PX = 40;
+export const SPEED_DRAG_STEP = 0.5;
+
+export function speedDragSteps(dx: number, dy: number): number {
+  return Math.trunc((dx - dy) / SPEED_DRAG_PX);
+}
+
+/** 按拖动位移计算新的绿字分子（不低于 0.5；原本更小时以原值为下限） */
+export function speedNumAfterDrag(baseNum: number, dx: number, dy: number): number {
+  const steps = speedDragSteps(dx, dy);
+  if (steps === 0) return baseNum;
+  const min = Math.min(SPEED_DRAG_STEP, baseNum);
+  return Math.max(min, round3(baseNum + steps * SPEED_DRAG_STEP));
+}
+
 /**
  * 直着下落（voFlag = 0）的音符必须是固定轨道：客户端只在普通入场（voFlag = 2）上做随机。
  * 因此 random 为真时强制 voFlag = 2。

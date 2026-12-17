@@ -10,7 +10,9 @@ import {
   normalizePlacement,
   patchPlacement,
   randomEnabled,
+  speedDragSteps,
   speedLabel,
+  speedNumAfterDrag,
   speedOfNote,
   type Placement,
 } from "./placement";
@@ -160,5 +162,26 @@ describe("speedOfNote / speedLabel", () => {
   it("formatNum 整数不带小数", () => {
     expect(formatNum(5)).toBe("5");
     expect(formatNum(5.25)).toBe("5.25");
+  });
+});
+
+describe("下落速度拖动", () => {
+  it("每 40px 一档，向右 / 向上为正，向左 / 向下为负", () => {
+    expect(speedDragSteps(40, 0)).toBe(1);
+    expect(speedDragSteps(0, -40)).toBe(1);
+    expect(speedDragSteps(80, -80)).toBe(4);
+    expect(speedDragSteps(-40, 0)).toBe(-1);
+    expect(speedDragSteps(0, 40)).toBe(-1);
+    expect(speedDragSteps(20, 0)).toBe(0);
+  });
+
+  it("每档改 0.5 个绿字数值，且不会降到 0.5 以下", () => {
+    expect(speedNumAfterDrag(5, 40, 0)).toBe(5.5);
+    expect(speedNumAfterDrag(5, 0, -40)).toBe(5.5);
+    expect(speedNumAfterDrag(5, -40, 0)).toBe(4.5);
+    expect(speedNumAfterDrag(5, 0, 40)).toBe(4.5);
+    expect(speedNumAfterDrag(5, 80, -80)).toBe(7);
+    expect(speedNumAfterDrag(5, 20, 0)).toBe(5);
+    expect(speedNumAfterDrag(0.5, 0, 40)).toBe(0.5);
   });
 });
