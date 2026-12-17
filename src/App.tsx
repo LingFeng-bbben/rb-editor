@@ -75,11 +75,11 @@ export default function App() {
   selectedRef.current = selected;
   // 未保存标记
   const [dirty, setDirty] = useState(false);
-  // 新音符的放置参数（下落时间分数 / 入场 / 随机轨）：默认 5/4（5 拍）、直着下落的固定轨音符
+  // 新音符的放置参数（下落时间分数 / 入场 / 随机轨）：默认 5/4（5 拍）、普通入场（voFlag 2，VO 开关默认关）
   const [place, setPlace] = useState<Placement>({
     num: DEFAULT_NUM,
     den: DEFAULT_DEN,
-    vo: false,
+    vo: true,
     random: false,
   });
   // 在音符球中间显示下落速度（当前分音下的分子）
