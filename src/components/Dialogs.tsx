@@ -38,11 +38,11 @@ export function Modal({
   );
 }
 
-const LEVELS = Array.from({ length: 13 }, (_, i) => i + 1);
+const LEVELS = Array.from({ length: 15 }, (_, i) => i + 1);
 
 function clampLevel(n: number | undefined): number {
   if (n === undefined || !Number.isFinite(n)) return 1;
-  return Math.min(13, Math.max(1, Math.round(n)));
+  return Math.min(15, Math.max(1, Math.round(n)));
 }
 
 export function SongInfoDialog({
