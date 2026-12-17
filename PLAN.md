@@ -37,7 +37,7 @@
 | 选择工具：框选（跨轨道/跨侧、Shift 追加）、Ctrl+A 全选、单击选择/清空 | ✅ | `src/components/Playfield.tsx`、`src/boxSelect.ts` |
 | 选中 / Shift 多选 / Delete 批量删除 | ✅ | `src/selection.ts` |
 | 撤销 / 重做（按难度独立、拖动合并） | ✅ | `historyRef` |
-| 复制 / 粘贴到播放头（连线和链一起复制；工具栏也有按钮） | ✅ | `src/clipboard.ts`，`Ctrl+C` / `Ctrl+V` |
+| 复制 / 粘贴到播放头（连线和链一起复制；快捷键 Ctrl+C / Ctrl+V） | ✅ | `src/clipboard.ts` |
 
 ## 3. 播放与视图
 

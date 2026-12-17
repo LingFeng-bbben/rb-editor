@@ -12,14 +12,105 @@ export type Tool = "select" | "note" | "slide" | "bpm" | "reflect" | "chain";
 
 export const QUANTS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128];
 
-function Check({ on, label, hint }: { on: boolean; label: string; hint?: string }) {
+const TOOLS: { id: Tool; label: string; tip: string }[] = [
+  {
+    id: "select",
+    label: "选择",
+    tip: "选择：框选音符，Shift 追加；Ctrl+C / Ctrl+V 复制粘贴到播放头",
+  },
+  {
+    id: "note",
+    label: "音符",
+    tip: "音符：点击放置，按住向下拖成长按",
+  },
+  {
+    id: "slide",
+    label: "Slide",
+    tip: "Slide：拖出轨迹",
+  },
+  {
+    id: "bpm",
+    label: "BPM 变化",
+    tip: "BPM 变化：点空白新增，拖动已有线改时间，右键删除",
+  },
+  {
+    id: "reflect",
+    label: "反射目标",
+    tip: "反射目标：先点源音符，再点目标",
+  },
+  {
+    id: "chain",
+    label: "Chain",
+    tip: "Chain：框选（成员必须同轨），右键拆链",
+  },
+];
+
+/** 放置工具栏图标（统一 24 网格、描边风格） */
+function ToolIcon({ tool }: { tool: Tool }) {
+  const common = {
+    width: 15,
+    height: 15,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.9,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (tool) {
+    case "select":
+      return (
+        <svg {...common}>
+          <path d="M5 3l6 17 2.4-6.6L20 11z" />
+        </svg>
+      );
+    case "note":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="7.5" />
+          <circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "slide":
+      return (
+        <svg {...common}>
+          <path d="M4 19L19 6" />
+          <path d="M15 6h4v4" />
+          <circle cx="4" cy="19" r="1.7" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "bpm":
+      return (
+        <svg {...common}>
+          <path d="M9 3h6l4 18H5L9 3z" />
+          <path d="M12 7l4 9" />
+        </svg>
+      );
+    case "reflect":
+      return (
+        <svg {...common}>
+          <circle cx="5" cy="12" r="2.5" />
+          <path d="M8 12h8" />
+          <path d="M13.5 9l3 3-3 3" />
+        </svg>
+      );
+    case "chain":
+      return (
+        <svg {...common}>
+          <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+          <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+          <path d="M8 12h8" />
+        </svg>
+      );
+  }
+}
+
+function Check({ on, label }: { on: boolean; label: string }) {
   return (
     <div className="chk">
       <span className={`chk__box ${on ? "is-on" : ""}`}>{on && "✓"}</span>
-      <span className="chk__text">
-        {label}
-        {hint && <em>{hint}</em>}
-      </span>
+      <span className="chk__text">{label}</span>
     </div>
   );
 }
@@ -42,9 +133,6 @@ function Toolbar({
   onShowGrid,
   hitSound,
   onHitSound,
-  selectedCount,
-  onCopy,
-  onPaste,
 }: {
   quant: number;
   onQuant: (q: number) => void;
@@ -72,9 +160,6 @@ function Toolbar({
   onShowGrid: (v: boolean) => void;
   hitSound: boolean;
   onHitSound: (v: boolean) => void;
-  selectedCount: number;
-  onCopy: () => void;
-  onPaste: () => void;
 }) {
   const mixed = selectedSpeed?.mixed ?? false;
   // 分子按当前分音换算（选中音符 = 它们各自的值；没选中 = 面板设置）
@@ -84,11 +169,14 @@ function Toolbar({
       ? `选中 ${selectedSpeed.count} 个音符：多值`
       : `选中 ${selectedSpeed.count} 个音符 · ${formatNum(selectedSpeed.beats)} 拍 · 约 ${Math.round(selectedSpeed.ms)} ms`
     : `${formatNum(fractionToBeats(place.num, place.den))} 拍 · 约 ${fractionToMs(place.num, place.den, bpm)} ms（BPM ${bpm}）`;
+  const speedTip = `${speedHint}。分子 = 当前分音下的个数（分音 4 时 5 = 5 拍）`;
 
   return (
     <aside className="tb">
       <section className="tb__section">
-        <h3 className="tb__title">量化</h3>
+        <h3 className="tb__title" title="小节线按 4/4 显示，细分线随量化变化">
+          量化
+        </h3>
         <div className="quant">
           {QUANTS.map((q) => (
             <button
@@ -100,74 +188,57 @@ function Toolbar({
             </button>
           ))}
         </div>
-        <p className="hint">小节线按 4/4 显示，细分线随量化变化</p>
       </section>
 
       <section className="tb__section">
-        <h3 className="tb__title">放置</h3>
+        <h3 className="tb__title" title="放置工具">
+          放置
+        </h3>
         <div className="seg seg--grid">
-          <button className={`seg__btn ${tool === "select" ? "is-on" : ""}`} onClick={() => onTool("select")}>
-            选择
-          </button>
-          <button className={`seg__btn ${tool === "note" ? "is-on" : ""}`} onClick={() => onTool("note")}>
-            音符
-          </button>
-          <button className={`seg__btn ${tool === "slide" ? "is-on" : ""}`} onClick={() => onTool("slide")}>
-            slide
-          </button>
-          <button className={`seg__btn ${tool === "bpm" ? "is-on" : ""}`} onClick={() => onTool("bpm")}>
-            BPM 变化
-          </button>
-          <button
-            className={`seg__btn ${tool === "reflect" ? "is-on" : ""}`}
-            onClick={() => onTool("reflect")}
-          >
-            反射目标
-          </button>
-          <button className={`seg__btn ${tool === "chain" ? "is-on" : ""}`} onClick={() => onTool("chain")}>
-            chain
-          </button>
+          {TOOLS.map((t) => (
+            <button
+              key={t.id}
+              className={`seg__btn ${tool === t.id ? "is-on" : ""}`}
+              onClick={() => onTool(t.id)}
+              title={t.tip}
+            >
+              <ToolIcon tool={t.id} />
+              <span>{t.label}</span>
+            </button>
+          ))}
         </div>
-        <p className="hint">
-          选择：框选，Shift 追加；音符：点/拖成长按
-          <br />
-          slide：拖轨迹；BPM：拖线改时间、右键删
-          <br />
-          反射：先点源再点目标；chain：框选（同轨）
-        </p>
       </section>
 
       <section className="tb__section">
-        <h3 className="tb__title">选择</h3>
-        <div className="chips">
-          <span
-            className={`chip ${selectedCount ? "is-on" : ""}`}
-            onClick={onCopy}
-            title="Ctrl+C"
-          >
-            复制（{selectedCount}）
-          </span>
-          <span className="chip" onClick={onPaste} title="Ctrl+V 粘贴到播放头">
-            粘贴
-          </span>
+        <h3
+          className="tb__title"
+          title="随机轨道：position = 0xFFFF，开局由客户端分配；只有主轨的普通入场能随机，上排（TOP）永远是固定轨"
+        >
+          轨道
+        </h3>
+        <div
+          onClick={() => onPlace({ random: !place.random })}
+          title="随机轨道（position = 0xFFFF）：开局由客户端分配；只有普通入场能随机；上排（TOP）永远是固定轨"
+        >
+          <Check on={place.random} label="随机轨道" />
         </div>
-        <p className="hint">Ctrl+C 复制、Ctrl+V 粘贴到播放头</p>
-      </section>
-
-      <section className="tb__section">
-        <h3 className="tb__title">轨道</h3>
-        <div onClick={() => onPlace({ random: !place.random })}>
-          <Check on={place.random} label="随机轨道" hint="position = 0xFFFF，开局由客户端分配" />
-        </div>
-        <button className="mini-btn" onClick={onReshuffle}>
+        <button
+          className="mini-btn"
+          onClick={onReshuffle}
+          title="按当前随机种子重新分配随机音符的轨道（上排不变）"
+        >
           重新随机
         </button>
-        <p className="hint">只有普通入场能随机；上排（TOP）永远是固定轨</p>
       </section>
 
       <section className="tb__section">
-        <h3 className="tb__title">下落时间</h3>
-        <div className="speed">
+        <h3 className="tb__title" title={speedTip}>
+          下落 / 入场
+        </h3>
+        <div
+          className="speed"
+          title="分子 / 分音（分母 3、4、6、8、16）；分子 = 当前分音下的个数"
+        >
           <input
             className="speed__input"
             type="number"
@@ -176,7 +247,7 @@ function Toolbar({
             step={1}
             value={numValue}
             placeholder={mixed ? "多值" : undefined}
-            title="分子：n 个 1/d 音符"
+            title="分子：当前分音下的个数（分音 4 时 5 = 5 拍）"
             onChange={(e) => {
               const v = Math.floor(Number(e.target.value));
               if (Number.isFinite(v) && v >= 1) onPlace({ num: Math.min(MAX_NUM, v) });
@@ -186,7 +257,7 @@ function Toolbar({
           <select
             className="speed__select"
             value={place.den}
-            title="分音（分母）：4 = 四分音符，8 = 八分音符，16 = 十六分音符……"
+            title="分音（分母）：3 / 4 / 6 / 8 / 16"
             onChange={(e) => onPlace({ den: Number(e.target.value) })}
           >
             {SPEED_DENS.map((d) => (
@@ -196,43 +267,44 @@ function Toolbar({
             ))}
           </select>
         </div>
-        <p className="hint">{speedHint}</p>
-        <p className="hint">
-          分子 = 当前分音下的个数（分音 4 时 5 = 5 拍）
-        </p>
-      </section>
-
-      <section className="tb__section">
-        <h3 className="tb__title">入场</h3>
-        <div className="chk-row" onClick={() => onPlace({ vo: !place.vo })}>
+        <div className="tb__divider" />
+        <div
+          className="chk-row"
+          onClick={() => onPlace({ vo: !place.vo })}
+          title="勾选 = 直着下落（voFlag 0，心形，固定轨）；不勾选 = 普通入场（voFlag 2，圆，可随机）"
+        >
           <Check on={!place.vo} label="直着下落（voFlag = 0）" />
         </div>
-        <p className="hint">
-          勾选 = 直着下落（voFlag 0，心形，固定轨）；
-          <br />
-          不勾选 = 普通入场（voFlag 2，圆，可随机）
-        </p>
       </section>
 
       <section className="tb__section">
-        <h3 className="tb__title">显示</h3>
-        <div onClick={() => onShowGrid(!showGrid)}>
+        <h3 className="tb__title" title="显示选项">
+          显示
+        </h3>
+        <div onClick={() => onShowGrid(!showGrid)} title="显示小节线与量化细分线">
           <Check on={showGrid} label="小节线 / 量化线" />
         </div>
-        <div onClick={() => onHitSound(!hitSound)}>
+        <div onClick={() => onHitSound(!hitSound)} title="播放时在判定线播放打击音">
           <Check on={hitSound} label="判定线打击音" />
         </div>
-        <div onClick={() => onShowSpeed(!showSpeed)}>
-          <Check on={showSpeed} label="显示分音" hint="在音符中间显示球速，如 5/4" />
+        <div
+          onClick={() => onShowSpeed(!showSpeed)}
+          title="在音符中间显示球速（当前分音下的分子）"
+        >
+          <Check on={showSpeed} label="显示分音" />
         </div>
       </section>
 
       <footer className="tb__foot">
         <span>缩放</span>
         <div className="zoom">
-          <button onClick={() => onZoom(-1)}>−</button>
-          <b>{Math.round(zoom * 100)}%</b>
-          <button onClick={() => onZoom(1)}>＋</button>
+          <button onClick={() => onZoom(-1)} title="缩小">
+            −
+          </button>
+          <b title="缩放比例（25%–400%）">{Math.round(zoom * 100)}%</b>
+          <button onClick={() => onZoom(1)} title="放大">
+            ＋
+          </button>
         </div>
       </footer>
     </aside>

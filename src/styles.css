@@ -296,7 +296,11 @@ button {
 
 .seg__btn {
   flex: 1;
-  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -306,6 +310,15 @@ button {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: background 0.12s, color 0.12s;
+}
+
+.seg__btn svg {
+  flex: none;
+  opacity: 0.72;
+}
+
+.seg__btn.is-on svg {
+  opacity: 1;
 }
 
 .seg__btn:hover {
@@ -361,13 +374,9 @@ button {
   box-shadow: 0 0 8px rgba(80, 170, 255, 0.35);
 }
 
-.chk__text em {
-  display: block;
-  margin-top: 3px;
-  font-style: normal;
-  font-size: 9.5px;
-  line-height: 1.45;
-  color: #5c6a80;
+.chk__text {
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .speed {
@@ -438,34 +447,10 @@ button {
   box-shadow: 0 0 0 2px rgba(70, 140, 255, 0.15);
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.chip {
-  padding: 4px 9px;
-  border: 1px solid #223047;
-  border-radius: 999px;
-  background: #0f1622;
-  color: #8fa0b8;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-
-.chip:hover {
-  border-color: #3a5578;
-  color: #dbe8f8;
-}
-
-.chip.is-on {
-  border-color: rgba(90, 170, 255, 0.7);
-  background: rgba(70, 140, 255, 0.16);
-  color: #e6f3ff;
+.tb__divider {
+  height: 1px;
+  margin: 10px 0 9px;
+  background: var(--line-soft);
 }
 
 .tb__foot {

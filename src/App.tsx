@@ -1256,9 +1256,6 @@ export default function App() {
           onShowGrid={setShowGrid}
           hitSound={hitSound}
           onHitSound={setHitSound}
-          selectedCount={selected.length}
-          onCopy={copySelection}
-          onPaste={pasteClipboard}
         />
         <Playfield
           ref={playfieldRef}
