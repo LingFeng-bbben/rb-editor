@@ -75,6 +75,10 @@ PLAN.md                功能清单与测试覆盖
 pnpm dlx wrangler pages project create rb-editor --production-branch master
 ```
 
+## 许可协议
+
+本项目采用 **GNU General Public License v3.0 or later（GPL-3.0-or-later）** 协议，详见 [LICENSE](LICENSE)。
+
 ## 还没做（按约定不做）
 
 - 背景音乐重新编码（导出直接复用原包 `bgm`，或用工程里解码后的音频重新加密）。
