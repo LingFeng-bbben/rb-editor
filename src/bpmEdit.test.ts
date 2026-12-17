@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { bpmEventsFromChart, upsertBpm, removeBpmAt, nearestBpm, setBpmTimeAt } from "./bpmEdit";
-import type { BpmEvent } from "./project";
+import {
+  bpmEventsFromChart,
+  bpmRangeFromCharts,
+  upsertBpm,
+  removeBpmAt,
+  nearestBpm,
+  setBpmTimeAt,
+} from "./bpmEdit";
+import { emptyChart, type BpmEvent, type ChartData } from "./project";
 
 const base: BpmEvent[] = [
   { time: 0, bpm: 150 },
@@ -95,5 +102,32 @@ describe("bpmEventsFromChart", () => {
 
   it("header 非法时退回 150", () => {
     expect(bpmEventsFromChart(0, [])).toEqual([{ time: 0, bpm: 150 }]);
+  });
+});
+
+describe("bpmRangeFromCharts", () => {
+  const chart = (bpms: number[], hasNotes = true): ChartData => {
+    const c = emptyChart();
+    c.bpmEvents = bpms.map((bpm, i) => ({ time: i * 1000, bpm }));
+    if (hasNotes) c.notes = [{ id: "n", side: "red", lane: 0, time: 0, kind: "note" }];
+    return c;
+  };
+
+  it("取有音符难度的最小 / 最大 BPM，忽略空难度默认值", () => {
+    const range = bpmRangeFromCharts({
+      Basic: chart([120, 160]),
+      Medium: chart([180]),
+      Hard: chart([150], false),
+    });
+    expect(range).toEqual({ min: 120, max: 180 });
+  });
+
+  it("全部难度都没有音符时退回全部 BPM 事件", () => {
+    const range = bpmRangeFromCharts({
+      Basic: chart([140], false),
+      Medium: chart([200], false),
+      Hard: chart([150], false),
+    });
+    expect(range).toEqual({ min: 140, max: 200 });
   });
 });

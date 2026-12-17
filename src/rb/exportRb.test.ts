@@ -42,6 +42,20 @@ describe("exportPackage", () => {
     expect(info).toContain("100000101");
   });
 
+  it("info 的 BpmMin / BpmMax 由谱面 BPM 推导", async () => {
+    const charts = {} as Record<Difficulty, ChartData>;
+    for (const d of ["Basic", "Medium", "Hard"] as Difficulty[]) charts[d] = emptyChart();
+    charts.Basic.notes = [NOTE];
+    charts.Basic.bpmEvents = [
+      { time: 0, bpm: 120 },
+      { time: 1000, bpm: 200 },
+    ];
+    const files = await build(charts);
+    const info = new TextDecoder().decode(decryptEntry(files.info, K1).subarray(3));
+    expect(info).toContain("<key>BpmMin</key>\n\t<integer>120</integer>");
+    expect(info).toContain("<key>BpmMax</key>\n\t<integer>200</integer>");
+  });
+
   it("源包没有的难度、编辑器里也是空的，就不凭空加条目", async () => {
     const charts = {} as Record<Difficulty, ChartData>;
     for (const d of ["Basic", "Medium", "Hard"] as Difficulty[]) charts[d] = emptyChart();

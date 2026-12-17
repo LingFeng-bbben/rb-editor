@@ -4,6 +4,7 @@ import { encryptEntry } from "./blowfish";
 import { encodeRbff } from "./rbffEncode";
 import { buildInfoXml, ENTRY_NAMES } from "./packageWrite";
 import { resizeCover } from "./cover";
+import { bpmRangeFromCharts } from "../bpmEdit";
 import type { ChartData, Difficulty, ProjectMeta } from "../project";
 
 /** 难度 → 谱面条目名 */
@@ -57,7 +58,12 @@ export async function exportPackage(o: ExportOptions): Promise<Uint8Array> {
     entries[entry] = encryptEntry(rbff, o.key);
   }
 
-  entries["info"] = encryptEntry(buildInfoXml(o.meta.info), o.key);
+  // info 的 BpmMin / BpmMax 永远由当前谱面推导，不信任 meta 里可能过期的值
+  const bpm = bpmRangeFromCharts(o.charts);
+  entries["info"] = encryptEntry(
+    buildInfoXml({ ...o.meta.info, bpmMin: bpm.min, bpmMax: bpm.max }),
+    o.key,
+  );
 
   if (o.meta.cover) {
     // artwork 512、artwork2x 1024；浏览器不支持图像解码时退回原图

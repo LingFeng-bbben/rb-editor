@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { RbInfo } from "../rb/package";
-import { fmt } from "../util";
 
 export function Modal({
   title,
@@ -39,75 +38,124 @@ export function Modal({
   );
 }
 
+const LEVELS = Array.from({ length: 13 }, (_, i) => i + 1);
+
+function clampLevel(n: number | undefined): number {
+  if (n === undefined || !Number.isFinite(n)) return 1;
+  return Math.min(13, Math.max(1, Math.round(n)));
+}
+
 export function SongInfoDialog({
   info,
-  duration,
+  bpmMin,
+  bpmMax,
   onClose,
   onSave,
 }: {
   info: Partial<RbInfo>;
-  duration: number;
+  bpmMin: number;
+  bpmMax: number;
   onClose: () => void;
   onSave: (info: Partial<RbInfo>) => void;
 }) {
-  const [v, setV] = useState<Partial<RbInfo>>(() => ({ ...info }));
+  const [v, setV] = useState<Partial<RbInfo>>(() => ({
+    ...info,
+    levels: {
+      basic: clampLevel(info.levels?.basic),
+      medium: clampLevel(info.levels?.medium),
+      hard: clampLevel(info.levels?.hard),
+    },
+  }));
   const set = (patch: Partial<RbInfo>) => setV((prev) => ({ ...prev, ...patch }));
   const setLevel = (k: "basic" | "medium" | "hard", n: number) =>
-    setV((prev) => ({ ...prev, levels: { ...(prev.levels ?? { basic: 0, medium: 0, hard: 0 }), [k]: n } }));
+    setV((prev) => ({
+      ...prev,
+      levels: {
+        ...(prev.levels ?? { basic: 1, medium: 1, hard: 1 }),
+        [k]: clampLevel(n),
+      },
+    }));
 
-  const field = (label: string, value: string, onChange: (s: string) => void, wide = false) => (
-    <label className={`frow ${wide ? "frow--wide" : ""}`}>
-      <span className="flabel">{label}</span>
+  const textField = (label: string, value: string, onChange: (s: string) => void) => (
+    <label className="sfield">
+      <span className="sfield__label">{label}</span>
       <input className="finput" value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
-  const num = (label: string, value: number | undefined, onChange: (n: number) => void) => (
-    <label className="frow">
-      <span className="flabel">{label}</span>
-      <input
-        className="finput"
-        type="number"
-        value={value ?? 0}
-        onChange={(e) => onChange(Number(e.target.value) || 0)}
-      />
+
+  const levelField = (k: "basic" | "medium" | "hard", label: string, cls: string) => (
+    <label className={`sfield ${cls}`}>
+      <span className="sfield__label">{label}</span>
+      <select
+        className="finput sfield__select"
+        value={v.levels?.[k] ?? 1}
+        onChange={(e) => setLevel(k, Number(e.target.value))}
+      >
+        {LEVELS.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
     </label>
   );
+
+  const save = () =>
+    onSave({
+      ...v,
+      bpmMin,
+      bpmMax,
+      levels: {
+        basic: clampLevel(v.levels?.basic),
+        medium: clampLevel(v.levels?.medium),
+        hard: clampLevel(v.levels?.hard),
+      },
+    });
 
   return (
     <Modal
       title="歌曲信息"
-      sub="写入 info 条目；ID 与文件名前缀必须一致"
       onClose={onClose}
       wide
       footer={
         <>
-          <span className="dialog__note">曲名 / 作者名里的 &amp;、&lt; 会自动转义</span>
           <button className="btn" onClick={onClose}>
             取消
           </button>
-          <button className="btn btn--primary" onClick={() => onSave(v)}>
+          <button className="btn btn--primary" onClick={save}>
             确定
           </button>
         </>
       }
     >
-      <div className="form">
-        {num("歌曲 ID", v.id, (n) => set({ id: n }))}
-        {field("曲名", v.title ?? "", (x) => set({ title: x }))}
-        {field("曲名读音", v.titleHira ?? "", (x) => set({ titleHira: x }))}
-        {field("曲名罗马字", v.titleRoman ?? "", (x) => set({ titleRoman: x }))}
-        {field("作者名", v.artist ?? "", (x) => set({ artist: x }))}
-        {field("作者读音", v.artistHira ?? "", (x) => set({ artistHira: x }))}
-        {field("作者罗马字", v.artistRoman ?? "", (x) => set({ artistRoman: x }))}
-        {num("最低 BPM", v.bpmMin, (n) => set({ bpmMin: n }))}
-        {num("最高 BPM", v.bpmMax, (n) => set({ bpmMax: n }))}
-        {num("难度 Basic", v.levels?.basic, (n) => setLevel("basic", n))}
-        {num("难度 Medium", v.levels?.medium, (n) => setLevel("medium", n))}
-        {num("难度 Hard", v.levels?.hard, (n) => setLevel("hard", n))}
+      <div className="songform">
+        <label className="sfield">
+          <span className="sfield__label">歌曲 ID</span>
+          <input
+            className="finput"
+            type="number"
+            value={v.id ?? 0}
+            onChange={(e) => set({ id: Number(e.target.value) || 0 })}
+          />
+        </label>
+        <label className="sfield" title="由谱面 BPM 推导，不可编辑">
+          <span className="sfield__label">最低 BPM</span>
+          <input className="finput" readOnly value={Math.round(bpmMin)} />
+        </label>
+        <label className="sfield" title="由谱面 BPM 推导，不可编辑">
+          <span className="sfield__label">最高 BPM</span>
+          <input className="finput" readOnly value={Math.round(bpmMax)} />
+        </label>
+        {textField("曲名", v.title ?? "", (x) => set({ title: x }))}
+        {textField("曲名读音", v.titleHira ?? "", (x) => set({ titleHira: x }))}
+        {textField("曲名罗马字", v.titleRoman ?? "", (x) => set({ titleRoman: x }))}
+        {textField("作者名", v.artist ?? "", (x) => set({ artist: x }))}
+        {textField("作者读音", v.artistHira ?? "", (x) => set({ artistHira: x }))}
+        {textField("作者罗马字", v.artistRoman ?? "", (x) => set({ artistRoman: x }))}
+        {levelField("basic", "难度 Basic", "sfield--basic")}
+        {levelField("medium", "难度 Medium", "sfield--medium")}
+        {levelField("hard", "难度 Hard", "sfield--hard")}
       </div>
-      <p className="hint">
-        读音 / 罗马字留空时客户端回退到曲名。当前 bgm 时长 {fmt(duration)}。
-      </p>
     </Modal>
   );
 }

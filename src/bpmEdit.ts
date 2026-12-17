@@ -1,4 +1,4 @@
-import type { BpmEvent } from "./project";
+import type { BpmEvent, ChartData, Difficulty } from "./project";
 
 /** 新增或覆盖某个时间点的 BPM（±1ms 视为同一点） */
 export function upsertBpm(events: BpmEvent[], time: number, bpm: number): BpmEvent[] {
@@ -46,6 +46,28 @@ export function bpmEventsFromChart(header: number, bpms: BpmEvent[]): BpmEvent[]
   const h = header > 0 ? header : 150;
   if (list.length && list[0].time > 0 && list[0].bpm === h) return list;
   return [{ time: 0, bpm: h }, ...list];
+}
+
+/** 从各难度谱面的 BPM 事件推导 info 的 BpmMin / BpmMax（没有音符的难度不算） */
+export function bpmRangeFromCharts(
+  charts: Partial<Record<Difficulty, ChartData>>,
+): { min: number; max: number } {
+  const all = (["Basic", "Medium", "Hard"] as Difficulty[])
+    .map((d) => charts[d])
+    .filter((c): c is ChartData => !!c);
+  const withNotes = all.filter((c) => c.notes.length > 0);
+  const use = withNotes.length ? withNotes : all;
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const c of use) {
+    for (const e of c.bpmEvents) {
+      if (!(e.bpm > 0)) continue;
+      min = Math.min(min, e.bpm);
+      max = Math.max(max, e.bpm);
+    }
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 150, max: 150 };
+  return { min, max };
 }
 
 /** 找出离某个时间最近的 BPM 事件（用于点击编辑） */

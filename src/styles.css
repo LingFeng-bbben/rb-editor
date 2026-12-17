@@ -1518,6 +1518,75 @@ button {
   grid-column: 1 / -1;
 }
 
+/* 歌曲信息：三列分栏 */
+.songform {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.sfield {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sfield__label {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: #7f8da3;
+}
+
+.sfield .finput {
+  flex: none;
+  width: 100%;
+  height: 32px;
+}
+
+.sfield .finput[readonly] {
+  color: #b7c5d8;
+  background: #0a1018;
+  cursor: default;
+}
+
+.sfield__select {
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.sfield__select option {
+  background: #0c121b;
+  color: #dfe8f5;
+}
+
+.sfield--basic .sfield__label,
+.sfield--basic .sfield__select {
+  color: #4ade80;
+}
+
+.sfield--basic .sfield__select {
+  border-color: rgba(74, 222, 128, 0.38);
+}
+
+.sfield--medium .sfield__label,
+.sfield--medium .sfield__select {
+  color: #ffc451;
+}
+
+.sfield--medium .sfield__select {
+  border-color: rgba(255, 196, 81, 0.38);
+}
+
+.sfield--hard .sfield__label,
+.sfield--hard .sfield__select {
+  color: #ff5c7a;
+}
+
+.sfield--hard .sfield__select {
+  border-color: rgba(255, 92, 122, 0.38);
+}
+
 .flabel {
   flex: none;
   width: 104px;

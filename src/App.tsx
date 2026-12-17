@@ -30,7 +30,7 @@ import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { assignRandomLanes } from "./rb/random";
-import { bpmEventsFromChart, nearestBpm, removeBpmAt, setBpmTimeAt, upsertBpm } from "./bpmEdit";
+import { bpmEventsFromChart, bpmRangeFromCharts, nearestBpm, removeBpmAt, setBpmTimeAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { addChain, toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
 import { copyNotes, pasteNotes, type Clip } from "./clipboard";
@@ -841,9 +841,15 @@ export default function App() {
   };
 
   const saveProjectNow = useCallback(() => {
+    const charts = collectCharts();
+    const bpm = bpmRangeFromCharts(charts);
     const bytes = saveProjectFile(
-      metaRef.current,
-      collectCharts(),
+      {
+        ...metaRef.current,
+        // BpmMin / BpmMax 始终由谱面推导
+        info: { ...metaRef.current.info, bpmMin: bpm.min, bpmMax: bpm.max },
+      },
+      charts,
       audioBytesRef.current,
       audioNameRef.current,
       baseRef.current,
@@ -1301,6 +1307,10 @@ export default function App() {
     reset: resetProject,
   };
 
+  // 歌曲信息里显示的最低 / 最高 BPM 由当前三难度谱面推导
+  const songBpm =
+    dialog === "song" ? bpmRangeFromCharts(collectCharts()) : { min: 150, max: 150 };
+
   return (
     <div className="app">
       <MenuBar
@@ -1412,7 +1422,8 @@ export default function App() {
       {dialog === "song" && (
         <SongInfoDialog
           info={meta.info}
-          duration={duration}
+          bpmMin={Math.round(songBpm.min)}
+          bpmMax={Math.round(songBpm.max)}
           onClose={() => setDialog(null)}
           onSave={(info) => {
             setMeta((m) => ({ ...m, info }));

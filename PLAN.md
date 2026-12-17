@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（背景音乐重编码、预览片段 `pre` 生成、自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 20 个文件 / 185 个用例
+> 测试：`pnpm test` —— 20 个文件 / 188 个用例
 
 ---
 
@@ -16,7 +16,7 @@
 | 导出 `.rb`（RBFF 编码 + 加密 + 复用原包条目重新打包） | ✅ | `src/rb/rbffEncode.ts`、`src/rb/exportRb.ts` |
 | 打开工程后也能导出（原包条目存在工程里，bgm 用音频重新加密） | ✅ | `App.tsx`、`projFile.ts` |
 | 导出前校验（音符/长按/slide/BPM/反射/chain/重复入链/上排限制），有 error 禁止导出 | ✅ | `src/rb/validate.ts` |
-| 歌曲信息弹窗（13 个字段写回 `info`） | ✅ | `src/components/Dialogs.tsx` |
+| 歌曲信息弹窗（13 个字段写回 `info`） | ✅ | 三栏布局：ID + 最低/最高 BPM、曲名三件套、作者三件套、三难度各一行；BPM 由谱面推导且只读；难度 1–13 下拉，Basic 绿 / Medium 黄 / Hard 红；去掉多余说明（`src/components/Dialogs.tsx`） |
 | 封面弹窗（选图 → 导出时自动裁成 512 / 1024） | ✅ | 同上、`src/rb/cover.ts` |
 | 未保存标记 + 关页提示 + 新建/导入/打开前确认 | ✅ | `dirty`、`confirmDiscard()` |
 | 预览时段 `pre`、背景音乐重新编码、自定义 key | ⛔ 按约定不做 | — |
@@ -77,7 +77,7 @@
 | --- | --- |
 | `src/grid.test.ts` / `grid.boundary.test.ts` | 网格分段、变速点、窗口裁剪、`barAt` |
 | `src/snap.test.ts` | `bpmAt` / 步长 / 吸附 / 非 0 起点的格点原点 |
-| `src/bpmEdit.test.ts` | BPM 增改删、容差、最近事件 |
+| `src/bpmEdit.test.ts` | BPM 增改删、容差、最近事件、从谱面推导 BPM 范围 |
 | `src/slideEdit.test.ts` | slide 追加/删节点/删头后晋升/退回音符/随机清除/命中查找 |
 | `src/selection.test.ts` | 选中切换、批量删除、chain 增删与重复检测 |
 | `src/notes.test.ts` | 池化可见性（超长 hold、多段 slide）、打击音原始事件（含 slide 节点与所属侧） |
@@ -90,7 +90,7 @@
 | `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间、往返（固定轨 / fly / 原始字段） |
 | `src/rb/random.test.ts` | 1P/2P 同时间同轨、按时间配对、链跟随/整段占轨、同种子稳定 |
 | `src/rb/rbffEncode.test.ts` | 编码 → 解析往返、chain seg/time、fromNote、sameTimeReflects、额外 flags |
-| `src/rb/exportRb.test.ts` | 导出条目集合、note_* 重新生成、bgm 复用/补写、endTime |
+| `src/rb/exportRb.test.ts` | 导出条目集合、note_* 重新生成、bgm 复用/补写、endTime、info BPM 范围 |
 | `src/rb/blowfish.test.ts` | 加解密互逆 + 真实条目字节一致 |
 | `src/rb/validate.test.ts` | 导出前校验规则（含重复入链、跨侧、上排限制、长按重叠） |
 | `src/rb/projFile.test.ts` | 工程版本迁移、打包/读取（含 base 条目与 key） |
