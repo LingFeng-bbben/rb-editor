@@ -39,10 +39,17 @@ export function Modal({
 }
 
 const LEVELS = Array.from({ length: 15 }, (_, i) => i + 1);
+type LevelKey = "basic" | "medium" | "hard";
 
-function clampLevel(n: number | undefined): number {
-  if (n === undefined || !Number.isFinite(n)) return 1;
-  return Math.min(15, Math.max(1, Math.round(n)));
+function levelText(n: number | undefined): string {
+  return n === undefined ? "" : String(n);
+}
+
+function parseLevelText(raw: string): number {
+  const text = raw.trim();
+  if (!text) return 0;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : 0;
 }
 
 export function SongInfoDialog({
@@ -58,23 +65,15 @@ export function SongInfoDialog({
   onClose: () => void;
   onSave: (info: Partial<RbInfo>) => void;
 }) {
-  const [v, setV] = useState<Partial<RbInfo>>(() => ({
-    ...info,
-    levels: {
-      basic: clampLevel(info.levels?.basic),
-      medium: clampLevel(info.levels?.medium),
-      hard: clampLevel(info.levels?.hard),
-    },
+  const [v, setV] = useState<Partial<RbInfo>>(() => ({ ...info }));
+  const [levels, setLevels] = useState<Record<LevelKey, string>>(() => ({
+    basic: levelText(info.levels?.basic),
+    medium: levelText(info.levels?.medium),
+    hard: levelText(info.levels?.hard),
   }));
   const set = (patch: Partial<RbInfo>) => setV((prev) => ({ ...prev, ...patch }));
-  const setLevel = (k: "basic" | "medium" | "hard", n: number) =>
-    setV((prev) => ({
-      ...prev,
-      levels: {
-        ...(prev.levels ?? { basic: 1, medium: 1, hard: 1 }),
-        [k]: clampLevel(n),
-      },
-    }));
+  const setLevel = (k: LevelKey, raw: string) =>
+    setLevels((prev) => ({ ...prev, [k]: raw }));
 
   const textField = (label: string, value: string, onChange: (s: string) => void) => (
     <label className="sfield">
@@ -83,20 +82,18 @@ export function SongInfoDialog({
     </label>
   );
 
-  const levelField = (k: "basic" | "medium" | "hard", label: string, cls: string) => (
+  const levelField = (k: LevelKey, label: string, cls: string) => (
     <label className={`sfield ${cls}`}>
       <span className="sfield__label">{label}</span>
-      <select
-        className="finput sfield__select"
-        value={v.levels?.[k] ?? 1}
-        onChange={(e) => setLevel(k, Number(e.target.value))}
-      >
-        {LEVELS.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
+      <input
+        className="finput sfield__level"
+        type="number"
+        step="any"
+        list="rb-level-presets"
+        value={levels[k]}
+        onChange={(e) => setLevel(k, e.target.value)}
+        title="可直接输入任意数字；下拉列表 1–15 只是快捷选择"
+      />
     </label>
   );
 
@@ -106,9 +103,9 @@ export function SongInfoDialog({
       bpmMin,
       bpmMax,
       levels: {
-        basic: clampLevel(v.levels?.basic),
-        medium: clampLevel(v.levels?.medium),
-        hard: clampLevel(v.levels?.hard),
+        basic: parseLevelText(levels.basic),
+        medium: parseLevelText(levels.medium),
+        hard: parseLevelText(levels.hard),
       },
     });
 
@@ -156,6 +153,11 @@ export function SongInfoDialog({
         {levelField("medium", "难度 Medium", "sfield--medium")}
         {levelField("hard", "难度 Hard", "sfield--hard")}
       </div>
+      <datalist id="rb-level-presets">
+        {LEVELS.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
     </Modal>
   );
 }

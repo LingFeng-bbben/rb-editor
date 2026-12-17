@@ -16,7 +16,7 @@
 | 导出 `.rb`（RBFF 编码 + 加密 + 复用原包条目重新打包） | ✅ | `src/rb/rbffEncode.ts`、`src/rb/exportRb.ts` |
 | 打开工程后也能导出（原包条目存在工程里，bgm 用音频重新加密） | ✅ | `App.tsx`、`projFile.ts` |
 | 导出前校验（音符/长按/slide/BPM/反射/chain/重复入链/上排限制），有 error 禁止导出 | ✅ | `src/rb/validate.ts` |
-| 歌曲信息弹窗（13 个字段写回 `info`） | ✅ | 三栏布局：ID + 最低/最高 BPM、曲名三件套、作者三件套、三难度各一行；BPM 由谱面推导且只读；难度 1–15 下拉，Basic 绿 / Medium 黄 / Hard 红；去掉多余说明（`src/components/Dialogs.tsx`） |
+| 歌曲信息弹窗（13 个字段写回 `info`） | ✅ | 三栏布局：ID + 最低/最高 BPM、曲名三件套、作者三件套、三难度各一行；BPM 由谱面推导且只读；难度是可直接输入任意数字的输入框（1–15 仅作快捷下拉建议）；读取 info 时读到多少算多少，不再限制范围；Basic 绿 / Medium 黄 / Hard 红；去掉多余说明（`src/components/Dialogs.tsx`） |
 | 封面弹窗（选图 → 居中方形预览；导出时自动裁成 512 / 1024） | ✅ | 去掉副标题 / 提示 / 底部说明；预览图不再溢出虚线框（`Dialogs.tsx`、`src/rb/cover.ts`） |
 | 未保存标记 + 关页提示 + 新建/导入/打开前确认 | ✅ | `dirty`、`confirmDiscard()` |
 | 预览时段 `pre`、背景音乐重新编码、自定义 key | ⛔ 按约定不做 | — |

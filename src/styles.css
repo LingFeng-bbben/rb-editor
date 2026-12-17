@@ -1550,40 +1550,41 @@ button {
   cursor: default;
 }
 
-.sfield__select {
+.sfield__level {
   padding: 0 8px;
-  cursor: pointer;
+  cursor: text;
 }
 
-.sfield__select option {
-  background: #0c121b;
-  color: #dfe8f5;
+.sfield__level::-webkit-inner-spin-button,
+.sfield__level::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .sfield--basic .sfield__label,
-.sfield--basic .sfield__select {
+.sfield--basic .sfield__level {
   color: #4ade80;
 }
 
-.sfield--basic .sfield__select {
+.sfield--basic .sfield__level {
   border-color: rgba(74, 222, 128, 0.38);
 }
 
 .sfield--medium .sfield__label,
-.sfield--medium .sfield__select {
+.sfield--medium .sfield__level {
   color: #ffc451;
 }
 
-.sfield--medium .sfield__select {
+.sfield--medium .sfield__level {
   border-color: rgba(255, 196, 81, 0.38);
 }
 
 .sfield--hard .sfield__label,
-.sfield--hard .sfield__select {
+.sfield--hard .sfield__level {
   color: #ff5c7a;
 }
 
-.sfield--hard .sfield__select {
+.sfield--hard .sfield__level {
   border-color: rgba(255, 92, 122, 0.38);
 }
 
