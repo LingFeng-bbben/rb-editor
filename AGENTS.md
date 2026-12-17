@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 19 文件 / 175 用例）
+pnpm test        # vitest，单元测试（当前 20 文件 / 181 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -43,6 +43,7 @@ src/chainSelect.ts       chain 框选候选（矩形可以跨轨选，之后按�
 src/chainPlan.ts         chain 同轨规则（随机收拢 / 非随机跨轨不合法）
 src/boxSelect.ts         选择工具框选
 src/notes.ts             池化可见性（长按 / slide 整段）
+src/hitSound.ts          打击音事件：按时间合并、开启侧音 + 另一侧补音、1P/2P 互斥开关
 src/util.ts              时间格式化、下载、输入框判断、clamp
 docs/rb-notes.md         **RBFF 字段语义（voFlag / flags / chain / 贴图映射）实测结论**
 PLAN.md                  功能清单与测试覆盖
@@ -91,8 +92,10 @@ PLAN.md                  功能清单与测试覆盖
 - 暂停/停止会回到本次播放开始的位置（`playStartRef`），不要改成“停在当前位置”。
 - 下落时间：分母是当前分音（下拉 3/4/6/8/16），分子 = 当前分母下的个数（`5/4` = 5 拍）；音符里只存 `fly`（ms）；
   换分母只按比例换算分子、不改时长；换算统一走 `src/placement.ts`（`fractionToMs` / `speedOfNote` / `beatsToFraction`），BPM 取 hit 时刻。
-- Slide：点主轨生成 / 选中头，鼠标跟随黄色光带，再点追加拐点，右键确认；非创建状态右键只删 slide 节点（含头），
-  删头后下一个节点成为新头；slide 创建强制固定轨道（不随机）。
+- Slide：点主轨生成 / 选中头，鼠标跟随黄色光带，再点追加拐点，右键确认；非创建状态右键 slide 节点删节点（含头），
+  删头后下一个节点成为新头；右键普通音符照常删除；slide 创建强制固定轨道（不随机）。
+- 判定线打击音：1P / 2P 最多只开一侧（可以全关）；开启侧在该时间有 note 就播 own，没有而另一侧有则播 supplement；
+  同一时间的双押 / 多押合并成一个事件（`src/hitSound.ts` 的 `hitSoundEvents`），不要按 note 数量叠音。
 
 ## 提交与发布
 

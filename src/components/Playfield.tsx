@@ -840,14 +840,14 @@ const Playfield = forwardRef<
         setSlidePos(null);
         return;
       }
-      // 不在创建状态：右键只删 slide 的节点（包括头），普通音符不删
+      // 不在创建状态：右键只删 slide 的节点（包括头）；普通音符照常走下面的删除逻辑
       const nodeEl = (e.target as Element).closest("[data-slide-id]");
-      if (!nodeEl) return;
-      const slideId = nodeEl.getAttribute("data-slide-id");
-      const idx = Number(nodeEl.getAttribute("data-slide-index"));
-      if (!slideId || !Number.isFinite(idx)) return;
-      onRemoveSlideNode(slideId, idx);
-      return;
+      if (nodeEl) {
+        const slideId = nodeEl.getAttribute("data-slide-id");
+        const idx = Number(nodeEl.getAttribute("data-slide-index"));
+        if (slideId && Number.isFinite(idx)) onRemoveSlideNode(slideId, idx);
+        return;
+      }
     }
     if (!id) return;
     if (tool === "chain") {

@@ -15,7 +15,12 @@ import { bpmAt } from "./snap";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
 import { CoverDialog, ExportDialog, SongInfoDialog } from "./components/Dialogs";
 import { pxPerMs, setZoom, type Side } from "./geometry";
-import { hitEvents } from "./notes";
+import {
+  hitSoundEvents,
+  toggleSideSound,
+  type SoundEvent,
+  type SoundKind,
+} from "./hitSound";
 import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
@@ -111,8 +116,8 @@ export default function App() {
   });
   const delayRef = useRef(delay);
   delayRef.current = delay;
-  // 各侧判定线打击音（1P / 2P 标题栏上的静音按钮）
-  const [hitSound, setHitSound] = useState<Record<Side, boolean>>({ red: true, blue: true });
+  // 各侧判定线打击音：1P / 2P 最多只开启一侧，也可以全关
+  const [hitSound, setHitSound] = useState<Record<Side, boolean>>({ red: true, blue: false });
   // 播放倍速（0.5x / 1x）
   const [rate, setRate] = useState(1);
   const rateRef = useRef(rate);
@@ -131,7 +136,7 @@ export default function App() {
       startScheduler(ctx, smoothRef.current.pos, ctx.currentTime + 0.02);
   }, [hitSound]);
   const toggleHitSound = useCallback((side: Side) => {
-    setHitSound((prev) => ({ ...prev, [side]: !prev[side] }));
+    setHitSound((prev) => toggleSideSound(prev, side));
   }, []);
   const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>([
     { time: 0, bpm: 150 },
@@ -288,8 +293,8 @@ export default function App() {
   const rafRef = useRef(0);
   const resyncTimerRef = useRef(0);
   const notesRef = useRef<MNote[]>([]);
-  const clickBufRef = useRef<AudioBuffer | null>(null);
-  const hitSoundRef = useRef<Record<Side, boolean>>({ red: true, blue: true });
+  const clickBufRef = useRef<Record<SoundKind, AudioBuffer | null>>({ own: null, supplement: null });
+  const hitSoundRef = useRef<Record<Side, boolean>>({ red: true, blue: false });
   // 用 performance.now 的高精度时钟做滚动，DSP 时间只用来校准
   const smoothRef = useRef({ perf: 0, pos: 0 });
   const lastSyncRef = useRef(0);
@@ -381,19 +386,25 @@ export default function App() {
     return offsetRef.current + (ctx.currentTime - startAtRef.current) * 1000 * rateRef.current;
   };
 
-  /** 打击音 buffer 只建一次 */
-  const ensureClick = (ctx: AudioContext) => {
-    if (clickBufRef.current) return clickBufRef.current;
+  /**
+   * 打击音 buffer 每种类型只建一次：
+   * own = 开启侧自己的谱面音（1200Hz）；supplement = 另一侧空位的补音（900Hz、稍轻）
+   */
+  const ensureClick = (ctx: AudioContext, kind: SoundKind) => {
+    const cached = clickBufRef.current[kind];
+    if (cached) return cached;
     const len = Math.floor(ctx.sampleRate * 0.035);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = buf.getChannelData(0);
+    const freq = kind === "own" ? 1200 : 900;
+    const amp = kind === "own" ? 0.6 : 0.45;
     for (let i = 0; i < len; i++) {
       d[i] =
-        Math.sin((2 * Math.PI * 1200 * i) / ctx.sampleRate) *
+        Math.sin((2 * Math.PI * freq * i) / ctx.sampleRate) *
         Math.exp(-i / (len * 0.22)) *
-        0.6;
+        amp;
     }
-    clickBufRef.current = buf;
+    clickBufRef.current[kind] = buf;
     return buf;
   };
 
@@ -403,7 +414,7 @@ export default function App() {
     offset: number;
     next: number;
     timer: number;
-    order: { time: number; side: Side }[];
+    order: SoundEvent[];
     voices: Set<AudioBufferSourceNode>;
   } | null>(null);
 
@@ -425,8 +436,10 @@ export default function App() {
 
   const startScheduler = (ctx: AudioContext, offsetMs: number, startedAt: number) => {
     stopScheduler();
-    // 正解音事件：每个音符一次（带侧），slide 的每个节点（含末端）各一次
-    const order = hitEvents(notesRef.current);
+    const soundState = hitSoundRef.current;
+    const enabled: Side | null = soundState.red ? "red" : soundState.blue ? "blue" : null;
+    // 音效事件已经按时间合并：开启侧的音 + 另一侧空位的补音；同一时间只响一次
+    const order = hitSoundEvents(notesRef.current, enabled);
     let i = order.findIndex((ev) => ev.time >= offsetMs);
     if (i < 0) i = order.length;
     const s = {
@@ -444,15 +457,14 @@ export default function App() {
     const pump = () => {
       if (schedRef.current !== s) return;
       const now = ctx.currentTime;
-      const buf = ensureClick(ctx);
       while (s.next < s.order.length) {
         const ev = s.order[s.next];
         const t = ev.time;
         const when = s.started + (t - s.offset) / 1000 / rateRef.current;
         if (when > now + AHEAD) break;
-        if (when >= now - LATE && hitSoundRef.current[ev.side]) {
+        if (when >= now - LATE) {
           const src = ctx.createBufferSource();
-          src.buffer = buf;
+          src.buffer = ensureClick(ctx, ev.kind);
           src.connect(ctx.destination);
           src.start(Math.max(when, now));
           s.voices.add(src);
