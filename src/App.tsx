@@ -425,7 +425,8 @@ export default function App() {
 
   /**
    * 打击音 buffer 每种类型只建一次：
-   * own = 开启侧自己的谱面音（1200Hz）；supplement = 另一侧空位的补音（900Hz、稍轻）
+   * own = 开启侧自己的谱面音（1200Hz）；supplement = 另一侧空位的补音（900Hz）。
+   * 两种都按满振幅 1.0 合成，实际音量再由左侧「打击音」滑块控制。
    */
   const ensureClick = (ctx: AudioContext, kind: SoundKind) => {
     const cached = clickBufRef.current[kind];
@@ -434,7 +435,7 @@ export default function App() {
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = buf.getChannelData(0);
     const freq = kind === "own" ? 1200 : 900;
-    const amp = kind === "own" ? 0.6 : 0.45;
+    const amp = 1;
     for (let i = 0; i < len; i++) {
       d[i] =
         Math.sin((2 * Math.PI * freq * i) / ctx.sampleRate) *
