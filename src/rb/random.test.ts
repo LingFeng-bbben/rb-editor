@@ -67,6 +67,58 @@ describe("assignRandomLanes", () => {
   });
 });
 
+describe("1P / 2P 共用随机种子", () => {
+  it("同时间的随机音符落在同一轨道", () => {
+    const notes = [
+      n({ id: "r", side: "red", random: true, time: 1000 }),
+      n({ id: "b", side: "blue", random: true, time: 1000 }),
+    ];
+    const out = assignRandomLanes(notes, 42);
+    expect(out.find((x) => x.id === "r")!.lane).toBe(out.find((x) => x.id === "b")!.lane);
+  });
+
+  it("两侧固定占用不同时仍按共同的时间配对", () => {
+    const hold = n({ id: "h", side: "red", lane: 0, random: false, time: 1000, kind: "long", longTime: 1000 });
+    const notes = [
+      hold,
+      n({ id: "r", side: "red", random: true, time: 1500 }),
+      n({ id: "b", side: "blue", random: true, time: 1500 }),
+    ];
+    const out = assignRandomLanes(notes, 7);
+    const lane = (id: string) => out.find((x) => x.id === id)!.lane;
+    expect(lane("r")).toBe(lane("b"));
+    expect(lane("r")).not.toBe(0);
+  });
+
+  it("某一侧多出随机音符时，同时间的配对仍然一致", () => {
+    const notes = [
+      n({ id: "r1", side: "red", random: true, time: 1000 }),
+      n({ id: "r2", side: "red", random: true, time: 1500 }),
+      n({ id: "b2", side: "blue", random: true, time: 1500 }),
+    ];
+    const out = assignRandomLanes(notes, 9);
+    const lane = (id: string) => out.find((x) => x.id === id)!.lane;
+    expect(lane("r2")).toBe(lane("b2"));
+  });
+
+  it("链头同时间的随机链也会得到相同轨道", () => {
+    const notes = [
+      n({ id: "ra", side: "red", random: true, time: 1000 }),
+      n({ id: "rb", side: "red", random: true, time: 1300 }),
+      n({ id: "ba", side: "blue", random: true, time: 1000 }),
+      n({ id: "bb", side: "blue", random: true, time: 1300 }),
+    ];
+    const out = assignRandomLanes(notes, 5, [
+      ["ra", "rb"],
+      ["ba", "bb"],
+    ]);
+    const lane = (id: string) => out.find((x) => x.id === id)!.lane;
+    expect(lane("ra")).toBe(lane("rb"));
+    expect(lane("ba")).toBe(lane("bb"));
+    expect(lane("ra")).toBe(lane("ba"));
+  });
+});
+
 describe("chain 跟随链头", () => {
   it("链里除链头外都落在链头的轨道上", () => {
     const notes = ["a", "b", "c", "d"].map((id, i) =>

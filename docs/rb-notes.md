@@ -105,7 +105,7 @@ CSS 对应关系（选择器都限定到 `.note`，否则长按容器也会被�
 - 创建 slide 时固定轨道（`random=false`），Slide 模式下随机轨道开关禁用。
 - 随机音符一律写 `voFlag=2`（`src/placement.ts` 的 `normalizePlacement` / `applyPlacementToNote`）。
 - 上排（`isTop=1`）音符永远是固定轨道：放置时点到上排会按定轨创建，选中 / 重新随机也会清掉 `random`。
-- 随机音符放置时先落在鼠标点击的轨道上，只有点「重新随机」才按空闲轨道重排（`assignRandomLanes`）。
+- 随机音符放置时先落在鼠标点击的轨道上，只有点「重新随机」才按空闲轨道重排（`assignRandomLanes`）；重排时 1P / 2P 共用同一个 seed，同一时间的随机单位会落在同一轨道。
 - 随机音符在编辑器里用细、半透明的绿色虚线圆环（常亮）显示，可在「显示」里用「用绿色虚线表示随机音符」关闭；不再让整颗音符半透明闪烁。
 - 导入的官方谱里如果存在 `voFlag=0` + `position=0xFFFF`，编辑器原样保留（不改写导入数据）。
 
