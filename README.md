@@ -55,7 +55,7 @@ PLAN.md                功能清单与测试覆盖
 
 ## 部署到 Cloudflare Pages
 
-`master` 推送后由 [`.github/workflows/deploy-cf-pages.yml`](.github/workflows/deploy-cf-pages.yml) 自动跑 typecheck / test / build，并把 `dist` 部署到 Cloudflare Pages；也可以在 Actions 页面手动运行 **Deploy Cloudflare Pages**。
+`master` 推送后由 [`.github/workflows/deploy-cf-pages.yml`](.github/workflows/deploy-cf-pages.yml) 自动跑 typecheck / test / build，并用 `pnpm dlx wrangler@4 pages deploy` 把 `dist` 部署到 Cloudflare Pages；也可以在 Actions 页面手动运行 **Deploy Cloudflare Pages**。
 
 首次配置：
 
