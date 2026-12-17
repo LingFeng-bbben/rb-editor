@@ -89,6 +89,8 @@ PLAN.md                  功能清单与测试覆盖
 - **pnpm 12 校验 lockfile tarball URL**：本地配了 npm 镜像时，提交前检查 `pnpm-lock.yaml` 里不要出现
   `tarball: https://registry.npmmirror.com/...`；仓库 `.npmrc` 已固定 `registry=https://registry.npmjs.org/`，
   CI 使用 `pnpm install --frozen-lockfile` 会校验 tarball URL 与官方元数据是否一致。
+- **真实样例测试**：`src/rb/blowfish.test.ts` 的真实条目测试依赖本地 `public/samples/test.rb`（已 gitignore）；
+  文件缺失时会自动跳过，CI 里这条不运行，其余加解密测试仍会执行。
 
 ## 播放与时间轴
 

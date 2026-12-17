@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
 import { decryptEntry, encryptEntry } from "./blowfish";
 import { K1, K2 } from "./keys";
+
+const samplePath = "public/samples/test.rb";
+const hasSample = existsSync(samplePath);
 
 describe("Blowfish 变体加解密", () => {
   it("encrypt → decrypt 还原任意长度", () => {
@@ -15,8 +18,8 @@ describe("Blowfish 变体加解密", () => {
     }
   });
 
-  it("真实条目：解密后重新加密，字节完全一致", () => {
-    const raw = new Uint8Array(readFileSync("public/samples/test.rb"));
+  it.skipIf(!hasSample)("真实条目：解密后重新加密，字节完全一致", () => {
+    const raw = new Uint8Array(readFileSync(samplePath));
     const files = unzipSync(raw);
     const entry = files["note_har"] ?? files["note_bas"];
     expect(entry).toBeTruthy();
