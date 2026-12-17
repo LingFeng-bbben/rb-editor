@@ -61,4 +61,19 @@ describe("notesInRect", () => {
     const picked = notesInRect(notes, { x1: 0, x2: 2000, fromTime: 0, toTime: 2000 });
     expect(picked.map((n) => n.id)).toEqual(["early", "late"]);
   });
+
+  it("TOP 0123 TOP 456 TOP 排列下按新坐标框选", () => {
+    const n = note({ id: "m0", lane: 0 });
+    const x = mainLaneX("red", 0, "split");
+    expect(
+      notesInRect([n], { x1: x, x2: x, fromTime: 0, toTime: 2000 }, "split").map((v) => v.id),
+    ).toEqual(["m0"]);
+    expect(
+      notesInRect(
+        [n],
+        { x1: mainLaneX("red", 0), x2: mainLaneX("red", 0), fromTime: 0, toTime: 2000 },
+        "split",
+      ),
+    ).toHaveLength(0);
+  });
 });

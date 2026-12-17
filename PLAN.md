@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（背景音乐重编码、预览片段 `pre` 生成、自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 20 个文件 / 190 个用例
+> 测试：`pnpm test` —— 20 个文件 / 192 个用例
 
 ---
 
@@ -68,8 +68,8 @@
 | 下落速度绿字 / 用绿色虚线表示随机音符（音符中间绿字黑描边，只显示当前分音下的分子） | ✅ |
 | 双压（sim）金色光环 | ✅ | 常亮，不再闪烁 |
 | 所有闪烁特效 | ✅ | 已全部去掉，相关元素常亮 |
-| 小节线开关、绿色虚线随机音符开关 | ✅ |
-| 轨道顺序 | ✅ | 1P：TOP 0/1/2 + 主轨 0…6；2P：主轨 0…6 + TOP 0/1/2 |
+| 小节线开关、绿色虚线随机音符开关、TOP 0123 TOP 456 TOP 排列开关 | ✅ |
+| 轨道顺序 | ✅ | 默认：1P 为 TOP 0/1/2 + 主轨 0…6，2P 为主轨 0…6 + TOP 0/1/2；显示选项「TOP 0123 TOP 456 TOP」打开后每侧都是 TOP 0、主轨 0–3、TOP 1、主轨 4–6、TOP 2；排列会持久化到 localStorage，表头/音符/命中/框选/chain 同步 |
 | 顶栏 / 菜单 | ✅ | 左上角红色 note 图标（无文字）、Github 链接（项目仓库）、难度选择始终靠右；顶栏菜单和下拉菜单项都带图标；页面标题 `RB谱面编辑器`，favicon 为红色 note |
 
 ## 5. 测试覆盖
@@ -85,9 +85,9 @@
 | `src/hitSound.test.ts` | 打击音合并 / 补音 / 1P-2P 互斥开关 |
 | `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移与夹紧（含 slide 尾部、上排） |
 | `src/placement.test.ts` | 入场/随机互斥：随机 ⇒ voFlag 2，直着下落 ⇒ 固定轨；上排不能随机 |
-| `src/chainSelect.test.ts` | chain 框选：跨轨道、零宽拖拽、时间范围、同侧/同排过滤 |
+| `src/chainSelect.test.ts` | chain 框选：跨轨道、零宽拖拽、时间范围、同侧/同排过滤、TOP 0123 TOP 456 TOP 排列 |
 | `src/chainPlan.test.ts` | chain 同轨规则：随机收拢、非随机跨轨不合法、排序 |
-| `src/boxSelect.test.ts` | 选择工具框选：跨轨道/跨侧、时间范围、上排、排序 |
+| `src/boxSelect.test.ts` | 选择工具框选：跨轨道/跨侧、时间范围、上排、排序、TOP 0123 TOP 456 TOP 排列 |
 | `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间、往返（固定轨 / fly / 原始字段） |
 | `src/rb/random.test.ts` | 1P/2P 同时间同轨、按时间配对、链跟随/整段占轨、同种子稳定 |
 | `src/rb/rbffEncode.test.ts` | 编码 → 解析往返、chain seg/time、fromNote、sameTimeReflects、额外 flags |

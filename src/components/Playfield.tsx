@@ -11,10 +11,13 @@ import {
   SIDE_W,
   TOP_GAP,
   TOP_LANE_W,
+  laneCellWidth,
+  laneCells,
   mainLaneX,
   sideX,
   topLaneX,
   yFor,
+  type LaneLayout,
   type Side,
 } from "../geometry";
 import type { MNote } from "../project";
@@ -41,11 +44,6 @@ export interface PlayfieldHandle {
   setNow: (ms: number) => void;
 }
 
-const TOP_GROUP_X: Record<Side, number> = {
-  red: sideX("red"),
-  blue: sideX("blue") + MAIN_LANE_W * 7 + TOP_GAP,
-};
-
 const GUTTER_X = PAD + RULER_W + SIDE_W;
 
 type Hit = { side: Side; kind: "main" | "top"; lane: number };
@@ -64,22 +62,39 @@ type DragBox = {
   additive: boolean;
 };
 
-function LaneBackground({ side }: { side: Side }) {
+function LaneBackground({ side, laneLayout }: { side: Side; laneLayout: LaneLayout }) {
+  const groups =
+    laneLayout === "split"
+      ? [0, 1, 2].map((i) => ({
+          left: topLaneX(side, i, laneLayout) - TOP_LANE_W / 2,
+          width: TOP_LANE_W,
+        }))
+      : [
+          {
+            left:
+              side === "red"
+                ? sideX(side)
+                : sideX(side) + MAIN_LANE_W * 7 + TOP_GAP,
+            width: TOP_LANE_W * 3,
+          },
+        ];
   return (
     <>
-      <div className="topgroup" style={{ left: TOP_GROUP_X[side], width: TOP_LANE_W * 3 }} />
+      {groups.map((g, i) => (
+        <div key={`g${i}`} className="topgroup" style={{ left: g.left, width: g.width }} />
+      ))}
       {[0, 1, 2].map((i) => (
         <span
           key={`t${i}`}
           className="lb lb--top"
-          style={{ left: topLaneX(side, i) - TOP_LANE_W / 2, width: TOP_LANE_W }}
+          style={{ left: topLaneX(side, i, laneLayout) - TOP_LANE_W / 2, width: TOP_LANE_W }}
         />
       ))}
       {[0, 1, 2, 3, 4, 5, 6].map((l) => (
         <span
           key={`m${l}`}
           className={`lb lb--main ${l % 2 ? "lb--alt" : ""}`}
-          style={{ left: mainLaneX(side, l) - MAIN_LANE_W / 2, width: MAIN_LANE_W }}
+          style={{ left: mainLaneX(side, l, laneLayout) - MAIN_LANE_W / 2, width: MAIN_LANE_W }}
         />
       ))}
     </>
@@ -93,6 +108,8 @@ const Playfield = forwardRef<
     notes: MNote[];
     chains: string[][];
     tool: Tool;
+    /** 轨道显示排列（仅影响显示和命中，不改谱面数据） */
+    laneLayout: LaneLayout;
     bpmEvents: { time: number; bpm: number }[];
     links: { from: string; to: string }[];
     waveform: Waveform | null;
@@ -147,6 +164,7 @@ const Playfield = forwardRef<
     notes,
     chains,
     tool,
+    laneLayout,
     bpmEvents,
     links,
     waveform,
@@ -438,7 +456,9 @@ const Playfield = forwardRef<
     const n = noteById.get(id);
     if (!n) return { x: 0, y: 0 };
     return {
-      x: n.top ? topLaneX(n.side, n.lane) : mainLaneX(n.side, n.lane),
+      x: n.top
+        ? topLaneX(n.side, n.lane, laneLayout)
+        : mainLaneX(n.side, n.lane, laneLayout),
       y: yFor(n.time, judgeY, 0),
     };
   };
@@ -452,14 +472,15 @@ const Playfield = forwardRef<
     const y = clientY - rect.top;
     for (const side of ["red", "blue"] as Side[]) {
       const x0 = sideX(side);
-      if (x < x0 || x > x0 + SIDE_W) continue;
-      const topBase = side === "red" ? x0 : x0 + MAIN_LANE_W * 7 + TOP_GAP;
-      const mainBase = side === "red" ? x0 + TOP_LANE_W * 3 + TOP_GAP : x0;
-      if (x >= topBase && x < topBase + TOP_LANE_W * 3) {
-        return { side, kind: "top", lane: Math.floor((x - topBase) / TOP_LANE_W), y };
-      }
-      if (x >= mainBase && x < mainBase + MAIN_LANE_W * 7) {
-        return { side, kind: "main", lane: Math.floor((x - mainBase) / MAIN_LANE_W), y };
+      if (x < x0 || x >= x0 + SIDE_W) continue;
+      let cx = x0;
+      for (const c of laneCells(side, laneLayout)) {
+        const w = laneCellWidth(c);
+        if (x >= cx && x < cx + w) {
+          if (c.k === "gap") return null;
+          return { side, kind: c.k === "top" ? "top" : "main", lane: c.i ?? 0, y };
+        }
+        cx += w;
       }
     }
     return null;
@@ -826,25 +847,33 @@ const Playfield = forwardRef<
         else if (!d.additive) onClearSelection();
         return;
       }
-      const picked = notesInRect(notes, {
-        x1: d.x1,
-        x2: d.x2,
-        fromTime: yToTime(d.y1),
-        toTime: yToTime(d.y2),
-      });
+      const picked = notesInRect(
+        notes,
+        {
+          x1: d.x1,
+          x2: d.x2,
+          fromTime: yToTime(d.y1),
+          toTime: yToTime(d.y2),
+        },
+        laneLayout,
+      );
       if (picked.length || !d.additive) onSelectMany(picked.map((n) => n.id), d.additive);
       return;
     }
 
     // 框选：允许多条轨道（随机音符会被分到不同轨道）
-    const picked = chainCandidates(notes, {
-      side: d.side,
-      top: d.kind === "top",
-      x1: d.x1,
-      x2: d.x2,
-      fromTime: yToTime(d.y1),
-      toTime: yToTime(d.y2),
-    });
+    const picked = chainCandidates(
+      notes,
+      {
+        side: d.side,
+        top: d.kind === "top",
+        x1: d.x1,
+        x2: d.x2,
+        fromTime: yToTime(d.y1),
+        toTime: yToTime(d.y2),
+      },
+      laneLayout,
+    );
 
     if (picked.length >= 2) {
       // chain 必须同轨：非随机跨轨不合法；随机成员会被收拢到同一条轨
@@ -947,8 +976,8 @@ const Playfield = forwardRef<
         onContextMenu={onContextMenu}
       >
         <div className="field__bg" style={{ top: HEADER_H }}>
-          <LaneBackground side="red" />
-          <LaneBackground side="blue" />
+          <LaneBackground side="red" laneLayout={laneLayout} />
+          <LaneBackground side="blue" laneLayout={laneLayout} />
         </div>
 
         <div className="field__grid" style={{ top: HEADER_H }}>
@@ -974,15 +1003,15 @@ const Playfield = forwardRef<
           <span className="wavecol__label">AUDIO</span>
         </div>
 
-        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.red} onToggleSound={() => onToggleHitSound("red")} showRandom={showRandom} />
-        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.blue} onToggleSound={() => onToggleHitSound("blue")} showRandom={showRandom} />
+        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.red} onToggleSound={() => onToggleHitSound("red")} showRandom={showRandom} laneLayout={laneLayout} />
+        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.blue} onToggleSound={() => onToggleHitSound("blue")} showRandom={showRandom} laneLayout={laneLayout} />
 
         {tool === "slide" && slideStart && slidePos && (() => {
           const n = noteById.get(slideStart.id);
           if (!n) return null;
           const path = slideNodes(n);
           const last = path[path.length - 1];
-          const x1 = mainLaneX(n.side, last.lane);
+          const x1 = mainLaneX(n.side, last.lane, laneLayout);
           const y1 = yFor(last.time, judgeY, 0);
           const dx = slidePos.x - x1;
           const dy = slidePos.y - y1;

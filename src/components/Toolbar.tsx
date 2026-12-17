@@ -140,6 +140,8 @@ function Toolbar({
   selectedSpeed,
   showRandom,
   onShowRandom,
+  splitTop,
+  onSplitTop,
   zoom,
   onZoom,
   showGrid,
@@ -170,6 +172,9 @@ function Toolbar({
   /** 用绿色虚线圆环表示随机音符 */
   showRandom: boolean;
   onShowRandom: (v: boolean) => void;
+  /** 轨道排列改为 TOP 0123 TOP 456 TOP */
+  splitTop: boolean;
+  onSplitTop: (v: boolean) => void;
   zoom: number;
   onZoom: (dir: number) => void;
   showGrid: boolean;
@@ -316,6 +321,12 @@ function Toolbar({
           title="用绿色虚线圆环标记随机轨道的音符"
         >
           <Check on={showRandom} label="用绿色虚线表示随机音符" />
+        </div>
+        <div
+          onClick={() => onSplitTop(!splitTop)}
+          title="将轨道排列改为 TOP 0123 TOP 456 TOP"
+        >
+          <Check on={splitTop} label="TOP 0123 TOP 456 TOP" />
         </div>
       </section>
 

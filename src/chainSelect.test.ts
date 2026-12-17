@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chainCandidates, noteCenterX } from "./chainSelect";
-import { mainLaneX, topLaneX } from "./geometry";
+import { laneCells, mainLaneX, topLaneX } from "./geometry";
 import type { MNote } from "./project";
 
 function note(over: Partial<MNote>): MNote {
@@ -84,5 +84,23 @@ describe("chainCandidates", () => {
   it("noteCenterX 与轨道中心一致", () => {
     expect(noteCenterX(note({ lane: 4 }))).toBe(mainLaneX("red", 4));
     expect(noteCenterX(note({ top: true, lane: 2 }))).toBe(topLaneX("red", 2));
+  });
+
+  it("TOP 0123 TOP 456 TOP 排列使用同一套格子顺序并参与框选", () => {
+    expect(
+      laneCells("red", "split").map((c) =>
+        c.k === "gap" ? "" : `${c.k === "top" ? "T" : "m"}${c.i}`,
+      ),
+    ).toEqual(["T0", "m0", "m1", "m2", "m3", "T1", "m4", "m5", "m6", "T2"]);
+    const n = note({ id: "m4", lane: 4 });
+    const x = mainLaneX("red", 4, "split");
+    expect(noteCenterX(n, "split")).toBe(x);
+    expect(x).not.toBe(mainLaneX("red", 4));
+    const picked = chainCandidates(
+      [n],
+      { side: "red", top: false, x1: x, x2: x, fromTime: 0, toTime: 2000 },
+      "split",
+    );
+    expect(picked.map((v) => v.id)).toEqual(["m4"]);
   });
 });

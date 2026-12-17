@@ -6,10 +6,12 @@ import {
   SIDE_W,
   TOP_GAP,
   TOP_LANE_W,
+  laneCells,
   mainLaneX,
   sideX,
   topLaneX,
   yFor,
+  type LaneLayout,
   type Side,
 } from "../geometry";
 
@@ -48,6 +50,7 @@ function NoteGlyph({
   selected,
   speed,
   showRandom,
+  laneLayout,
 }: {
   n: MNote;
   judgeY: number;
@@ -58,9 +61,11 @@ function NoteGlyph({
   speed?: string;
   /** 用绿色虚线圆环表示随机音符 */
   showRandom: boolean;
+  laneLayout: LaneLayout;
 }) {
   const ox = sideX(n.side);
-  const x = (n.top ? topLaneX(n.side, n.lane) : mainLaneX(n.side, n.lane)) - ox;
+  const x =
+    (n.top ? topLaneX(n.side, n.lane, laneLayout) : mainLaneX(n.side, n.lane, laneLayout)) - ox;
   const y = yFor(n.time, judgeY, 0);
 
   const cls = [
@@ -109,7 +114,7 @@ function NoteGlyph({
           : [];
     if (path.length >= 2) {
       const nodes = path.map((p) => ({
-        x: mainLaneX(n.side, p.lane) - ox,
+        x: mainLaneX(n.side, p.lane, laneLayout) - ox,
         y: yFor(p.time, judgeY, 0),
       }));
       const R = 15;
@@ -221,6 +226,7 @@ export default function SideTrack({
   soundOn,
   onToggleSound,
   showRandom,
+  laneLayout,
 }: {
   side: Side;
   judgeY: number;
@@ -238,23 +244,9 @@ export default function SideTrack({
   onToggleSound: () => void;
   /** 用绿色虚线圆环表示随机音符 */
   showRandom: boolean;
+  laneLayout: LaneLayout;
 }) {
-  const cells: { k: "top" | "lane" | "gap"; i?: number }[] =
-    side === "red"
-      ? [
-          { k: "top", i: 0 },
-          { k: "top", i: 1 },
-          { k: "top", i: 2 },
-          { k: "gap" },
-          ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ k: "lane" as const, i })),
-        ]
-      : [
-          ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ k: "lane" as const, i })),
-          { k: "gap" },
-          { k: "top", i: 0 },
-          { k: "top", i: 1 },
-          { k: "top", i: 2 },
-        ];
+  const cells = laneCells(side, laneLayout);
 
   // 池化：按整段区间判断可见，超长 hold 不会因为头在窗口外被裁掉
   const mine = notes.filter((n) => n.side === side && noteVisible(n, range));
@@ -269,8 +261,12 @@ export default function SideTrack({
       const na = byId.get(id);
       const nb = byId.get(group[idx + 1]);
       if (!na || !nb) return [];
-      const x1 = (na.top ? topLaneX(na.side, na.lane) : mainLaneX(na.side, na.lane)) - sideX(side);
-      const x2 = (nb.top ? topLaneX(nb.side, nb.lane) : mainLaneX(nb.side, nb.lane)) - sideX(side);
+      const x1 =
+        (na.top ? topLaneX(na.side, na.lane, laneLayout) : mainLaneX(na.side, na.lane, laneLayout)) -
+        sideX(side);
+      const x2 =
+        (nb.top ? topLaneX(nb.side, nb.lane, laneLayout) : mainLaneX(nb.side, nb.lane, laneLayout)) -
+        sideX(side);
       const y1 = yFor(na.time, y0, 0);
       const y2 = yFor(nb.time, y0, 0);
       const dx = x2 - x1;
@@ -348,6 +344,7 @@ export default function SideTrack({
               selected={selected}
               speed={speeds?.get(n.id)}
               showRandom={showRandom}
+              laneLayout={laneLayout}
             />
           ))}
         </div>

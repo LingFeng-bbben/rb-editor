@@ -9,7 +9,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（20 文件 / 190 用例）
+pnpm test       # vitest（20 文件 / 192 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
@@ -26,6 +26,7 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
   新增「下落速度」工具：工具激活时音符中间用绿字显示当前分音下的分子；按住音符拖动可改速度（每 40px 改 0.5，右/上增加、左/下减小）。
   入场分两种：直着下落（`voFlag=0`，心形贴图，固定轨道）和普通入场（`voFlag=2`，圆贴图，可随机）；默认是普通入场（VO 开关默认关）；
   上排（TOP）音符始终是固定轨道，随机音符用绿色虚线圆环（细、半透明、常亮）显示，可在「显示」里关闭；
+  「显示」里的 **TOP 0123 TOP 456 TOP** 选项可把每侧轨道排列切换成 `TOP 0 1 2 3 TOP 4 5 6 TOP`（默认关闭，刷新后保持）。
   随机音符放置时先落在鼠标点击的轨道上，点「重新随机」后才重新分配；1P / 2P 共用同一个随机种子，
   同一时间下的随机结果保持一致。
 - **播放**：客户端固定 +1500ms 起播、判定线打击音（1P / 2P 只能开启一侧或全关；播放开启侧的音 + 另一侧空位的补音，同时间双押 / 多押合并成一次）、倍速、谱面延迟、音乐 / 打击音音量、波形与频谱着色；暂停会回到本次起播位置。
@@ -41,7 +42,7 @@ src/App.tsx            顶栏/工具栏/场地组装，播放时钟、撤销栈�
 src/components/        MenuBar / Toolbar / Playfield / SideTrack / Dialogs
 src/rb/                rbff 解析、rbffEncode 编码、blowfish、keys、package、exportRb、projFile、cover
 src/project.ts         ChartData / MNote / ProjectMeta 等类型（空谱面、克隆、默认下落拍数）
-src/geometry.ts        轨道几何与时间↔像素换算
+src/geometry.ts        轨道几何（含显示排列）与时间↔像素换算
 src/grid.ts            网格与小节号（纯函数）
 src/snap.ts            局部 BPM 吸附（纯函数）
 src/bpmEdit.ts         BPM 事件增改删

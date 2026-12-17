@@ -22,21 +22,69 @@ export const FIELD_W = PAD * 2 + RULER_W + SIDE_W * 2 + GUTTER_W;
 
 export type Side = "red" | "blue";
 
+/** 轨道显示顺序：classic = 现有布局；split = TOP 0123 TOP 456 TOP */
+export type LaneLayout = "classic" | "split";
+
+export interface LaneCell {
+  k: "top" | "lane" | "gap";
+  i?: number;
+}
+
 /** 单侧左边缘的 x */
 export function sideX(side: Side) {
   return side === "red" ? PAD + RULER_W : PAD + RULER_W + SIDE_W + GUTTER_W;
 }
 
+export function laneCellWidth(c: LaneCell): number {
+  return c.k === "gap" ? TOP_GAP : c.k === "top" ? TOP_LANE_W : MAIN_LANE_W;
+}
+
+/** 一侧从左到右的轨道格子（表头、命中检测和坐标共用同一份顺序） */
+export function laneCells(side: Side, layout: LaneLayout = "classic"): LaneCell[] {
+  if (layout === "split") {
+    return [
+      { k: "top", i: 0 },
+      ...[0, 1, 2, 3].map((i) => ({ k: "lane" as const, i })),
+      { k: "top", i: 1 },
+      ...[4, 5, 6].map((i) => ({ k: "lane" as const, i })),
+      { k: "top", i: 2 },
+    ];
+  }
+  return side === "red"
+    ? [
+        { k: "top", i: 0 },
+        { k: "top", i: 1 },
+        { k: "top", i: 2 },
+        { k: "gap" },
+        ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ k: "lane" as const, i })),
+      ]
+    : [
+        ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ k: "lane" as const, i })),
+        { k: "gap" },
+        { k: "top", i: 0 },
+        { k: "top", i: 1 },
+        { k: "top", i: 2 },
+      ];
+}
+
+function laneX(side: Side, kind: "top" | "lane", index: number, layout: LaneLayout): number {
+  let x = sideX(side);
+  for (const c of laneCells(side, layout)) {
+    const w = laneCellWidth(c);
+    if (c.k === kind && c.i === index) return x + w / 2;
+    x += w;
+  }
+  return x;
+}
+
 /** 主轨道 0–6：0 在最左，6 在最右 */
-export function mainLaneX(side: Side, lane: number) {
-  const base = side === "red" ? sideX(side) + TOP_LANE_W * 3 + TOP_GAP : sideX(side);
-  return base + lane * MAIN_LANE_W + MAIN_LANE_W / 2;
+export function mainLaneX(side: Side, lane: number, layout: LaneLayout = "classic") {
+  return laneX(side, "lane", lane, layout);
 }
 
 /** 上排 0–2：0 在最左，2 在最右 */
-export function topLaneX(side: Side, idx: number) {
-  const base = side === "red" ? sideX(side) : sideX(side) + MAIN_LANE_W * 7 + TOP_GAP;
-  return base + idx * TOP_LANE_W + TOP_LANE_W / 2;
+export function topLaneX(side: Side, idx: number, layout: LaneLayout = "classic") {
+  return laneX(side, "top", idx, layout);
 }
 
 /** 手动缩放：1 = 100%，滚轮/按钮改这里 */

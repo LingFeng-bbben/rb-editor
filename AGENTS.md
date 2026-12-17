@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 20 文件 / 190 用例）
+pnpm test        # vitest，单元测试（当前 20 文件 / 192 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -110,6 +110,10 @@ PLAN.md                  功能清单与测试覆盖
   同一时间的双押 / 多押合并成一个事件（`src/hitSound.ts` 的 `hitSoundEvents`），不要按 note 数量叠音。
 - 音量：左侧「音量」音乐 / 打击音滑块控制 `musicGain` / `hitGain`（0–1），持久化到 `rb-editor.musicVol` / `rb-editor.hitVol`，
   只是编辑器设置、不写进谱面；拖动滑块要实时作用到正在播放的音量增益节点。
+- 轨道排列：默认 classic（1P 为 TOP 0/1/2 + 主轨 0…6；2P 为主轨 0…6 + TOP 0/1/2）；「显示」里的
+  `TOP 0123 TOP 456 TOP` 打开后每侧都是 TOP 0、主轨 0–3、TOP 1、主轨 4–6、TOP 2（`rb-editor.splitTop` 持久化，默认关）。
+  `geometry.ts` 的 `laneCells(side, layout)` 是唯一顺序来源；表头、命中、音符坐标、框选/chain 必须传同一个 `laneLayout`，
+  不要把 lane 坐标只算一次或用固定 TOP 区偏移。
 
 ## 提交与发布
 

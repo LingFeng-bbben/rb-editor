@@ -97,6 +97,10 @@ export default function App() {
   const [showRandom, setShowRandom] = useState(
     () => localStorage.getItem("rb-editor.showRandom") !== "0",
   );
+  // 显示选项：轨道排列改为 TOP 0123 TOP 456 TOP
+  const [splitTop, setSplitTop] = useState(
+    () => localStorage.getItem("rb-editor.splitTop") === "1",
+  );
 
   const [chains, setChains] = useState<string[][]>([]);
   const [notes, setNotes] = useState<MNote[]>([]);
@@ -1150,6 +1154,15 @@ export default function App() {
     }
   }, [showRandom]);
 
+  // 「TOP 0123 TOP 456 TOP」排列持久化
+  useEffect(() => {
+    try {
+      localStorage.setItem("rb-editor.splitTop", splitTop ? "1" : "0");
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }, [splitTop]);
+
   // 音乐 / 打击音音量持久化
   useEffect(() => {
     try {
@@ -1321,6 +1334,8 @@ export default function App() {
           selectedSpeed={selectedSpeed}
           showRandom={showRandom}
           onShowRandom={setShowRandom}
+          splitTop={splitTop}
+          onSplitTop={setSplitTop}
           zoom={zoom}
           onZoom={zoomStep}
           showGrid={showGrid}
@@ -1340,6 +1355,7 @@ export default function App() {
           onClearSelection={clearSelection}
           chains={chains}
           tool={tool}
+          laneLayout={splitTop ? "split" : "classic"}
           bpmEvents={bpmEvents}
           links={links}
           waveform={waveform}
