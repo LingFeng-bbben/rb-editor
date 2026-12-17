@@ -6,9 +6,9 @@ import { bpmAt, type BpmPoint } from "./snap";
  * n/d 表示「n 个 1/d 音符」：5/4 = 5 个四分音符 = 5 拍，5/8 = 5 个八分音符 = 2.5 拍。
  */
 export interface Placement {
-  /** 分子：音符个数 */
+  /** 分子：当前分音下的音符个数 */
   num: number;
-  /** 分母 / 分音：4 = 四分音符、8 = 八分音符、16 = 十六分音符…… */
+  /** 分母 / 分音：4 = 四分音符、8 = 八分音符、16 = 十六分音符……（下拉选项见 SPEED_DENS） */
   den: number;
   /** true = 普通入场（voFlag 2，圆贴图）；false = 直着下落（voFlag 0，心形贴图） */
   vo: boolean;
@@ -22,6 +22,8 @@ export const MIN_NUM = 1;
 export const MAX_NUM = 999;
 export const MIN_DEN = 1;
 export const MAX_DEN = 64;
+/** 分音下拉框的可选分母 */
+export const SPEED_DENS = [3, 4, 6, 8, 16];
 /** 显示/换算时优先尝试的分音（4、8、16、32、64） */
 const DEN_CANDIDATES = [4, 8, 16, 32, 64];
 
@@ -72,16 +74,17 @@ export interface NoteSpeed {
   ms: number;
 }
 
-/** 一颗音符的下落时间（拍 / 毫秒 / 分数），BPM 取 hit 时刻 */
+/** 一颗音符的下落时间（拍 / 毫秒 / 分数），BPM 取 hit 时刻；den 是当前分音（不传就自动推断） */
 export function speedOfNote(
-  n: Pick<MNote, "time" | "fly" | "flyDen">,
+  n: Pick<MNote, "time" | "fly">,
   events: BpmPoint[],
   fallbackFly = 2400,
+  den?: number,
 ): NoteSpeed {
   const bpm = bpmAt(events, n.time);
   const ms = n.fly ?? fallbackFly;
   const beats = msToBeats(ms, bpm);
-  const f = beatsToFraction(beats, n.flyDen);
+  const f = beatsToFraction(beats, den);
   return { ...f, beats, ms };
 }
 
@@ -90,9 +93,9 @@ export function formatNum(v: number): string {
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
 }
 
-/** 球速标签，如 5/4 */
-export function speedLabel(s: { num: number; den: number }): string {
-  return `${formatNum(s.num)}/${s.den}`;
+/** 球速标签：只显示当前分音下的分子（如 5），不显示分母 */
+export function speedLabel(s: { num: number }): string {
+  return formatNum(s.num);
 }
 
 /**
@@ -107,6 +110,10 @@ export function normalizePlacement(p: Placement): Placement {
 /** 把工具栏的一次改动应用到放置参数（保持 voFlag 0 与随机互斥） */
 export function patchPlacement(p: Placement, patch: Partial<Placement>): Placement {
   const next: Placement = { ...p, ...patch };
+  // 只换分音（不换分子）= 换单位：分子按比例换算，实际拍数不变（5/4 → 10/8）
+  if (patch.den !== undefined && patch.num === undefined && p.den > 0 && patch.den > 0) {
+    next.num = round3((p.num * patch.den) / p.den);
+  }
   // 用户明确勾上「直着下落」时，随机必须一起关掉
   if (patch.vo === false) next.random = false;
   // 用户勾上「随机」时，入场自动切成普通入场（voFlag 2）

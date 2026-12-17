@@ -39,8 +39,21 @@ describe("patchPlacement", () => {
     expect(patchPlacement(random, { vo: false })).toEqual({ ...random, vo: false, random: false });
   });
 
-  it("只改分音不动入场/随机", () => {
-    expect(patchPlacement({ ...base, vo: false }, { den: 8 })).toEqual({ ...base, den: 8 });
+  it("只改分音（换单位）时分子按比例换算，实际拍数不变", () => {
+    expect(patchPlacement({ ...base, vo: false }, { den: 8 })).toEqual({ ...base, num: 10, den: 8 });
+    expect(patchPlacement({ ...base, vo: false }, { den: 3 })).toEqual({
+      ...base,
+      num: 3.75,
+      den: 3,
+    });
+  });
+
+  it("同时给分子和分母时不做换算", () => {
+    expect(patchPlacement({ ...base, vo: false }, { num: 5, den: 8 })).toEqual({
+      ...base,
+      num: 5,
+      den: 8,
+    });
   });
 });
 
@@ -100,16 +113,18 @@ describe("n/d 分数与拍数", () => {
 });
 
 describe("speedOfNote / speedLabel", () => {
-  it("2000ms @150BPM = 5/4", () => {
-    const s = speedOfNote({ time: 1000, fly: 2000 }, events);
+  it("2000ms @150BPM = 5 拍；按分音换算出当前分母下的分子", () => {
+    const s = speedOfNote({ time: 1000, fly: 2000 }, events, 2400, 4);
     expect(s).toMatchObject({ num: 5, den: 4, beats: 5, ms: 2000 });
-    expect(speedLabel(s)).toBe("5/4");
-  });
-
-  it("按音符自带的 flyDen 还原分母", () => {
-    const s = speedOfNote({ time: 1000, fly: 2000, flyDen: 8 }, events);
-    expect(s).toMatchObject({ num: 10, den: 8 });
-    expect(speedLabel(s)).toBe("10/8");
+    expect(speedLabel(s)).toBe("5");
+    expect(speedOfNote({ time: 1000, fly: 2000 }, events, 2400, 8)).toMatchObject({
+      num: 10,
+      den: 8,
+    });
+    expect(speedOfNote({ time: 1000, fly: 2000 }, events, 2400, 16)).toMatchObject({
+      num: 20,
+      den: 16,
+    });
   });
 
   it("BPM 取 hit 时刻生效的值", () => {

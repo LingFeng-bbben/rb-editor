@@ -1,7 +1,7 @@
 import { memo } from "react";
 import {
-  MAX_DEN,
   MAX_NUM,
+  SPEED_DENS,
   formatNum,
   fractionToBeats,
   fractionToMs,
@@ -77,8 +77,8 @@ function Toolbar({
   onPaste: () => void;
 }) {
   const mixed = selectedSpeed?.mixed ?? false;
+  // 分子按当前分音换算（选中音符 = 它们各自的值；没选中 = 面板设置）
   const numValue: number | "" = mixed ? "" : (selectedSpeed?.num ?? place.num);
-  const denValue: number | "" = mixed ? "" : (selectedSpeed?.den ?? place.den);
   const speedHint = selectedSpeed
     ? selectedSpeed.mixed
       ? `选中 ${selectedSpeed.count} 个音符：多值`
@@ -183,23 +183,23 @@ function Toolbar({
             }}
           />
           <span className="speed__slash">/</span>
-          <input
-            className="speed__input"
-            type="number"
-            min={1}
-            max={MAX_DEN}
-            step={1}
-            value={denValue}
-            placeholder={mixed ? "多值" : undefined}
+          <select
+            className="speed__select"
+            value={place.den}
             title="分音（分母）：4 = 四分音符，8 = 八分音符，16 = 十六分音符……"
-            onChange={(e) => {
-              const v = Math.floor(Number(e.target.value));
-              if (Number.isFinite(v) && v >= 1) onPlace({ den: Math.min(MAX_DEN, v) });
-            }}
-          />
+            onChange={(e) => onPlace({ den: Number(e.target.value) })}
+          >
+            {SPEED_DENS.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
         </div>
         <p className="hint">{speedHint}</p>
-        <p className="hint">n/d = n 个 1/d 音符，如 5/4 = 5 拍、5/8 = 2.5 拍</p>
+        <p className="hint">
+          分子 = 当前分音下的个数（分音 4 时 5 = 5 拍）
+        </p>
       </section>
 
       <section className="tb__section">

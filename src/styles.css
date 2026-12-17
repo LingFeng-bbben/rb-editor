@@ -416,6 +416,28 @@ button {
   color: #7d8ba2;
 }
 
+.speed__select {
+  width: 68px;
+  height: 34px;
+  padding: 0 6px;
+  text-align: center;
+  text-align-last: center;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e9f0fa;
+  background: #0b1119;
+  border: 1px solid #1b2534;
+  border-radius: 9px;
+  outline: none;
+  cursor: pointer;
+}
+
+.speed__select:focus {
+  border-color: rgba(90, 170, 255, 0.7);
+  box-shadow: 0 0 0 2px rgba(70, 140, 255, 0.15);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

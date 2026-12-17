@@ -203,41 +203,30 @@ export default function App() {
       setPlace((prev) => patchPlacement(prev, patch));
       const ids = selectedRef.current;
       if (!ids.length) return;
-      const touchesSpeed = patch.num !== undefined || patch.den !== undefined;
+      const touchesSpeed = patch.num !== undefined;
       const touchesNote = patch.vo !== undefined || patch.random !== undefined || touchesSpeed;
       if (!touchesNote) return;
       const set = new Set(ids);
       touch(`place:${ids.join(",")}`);
-      setNotes((prev) => {
-        // 选中音符的值（多个值还没统一时，以当前面板的分数为基准补另一个框）
-        const sel = prev.filter((n) => set.has(n.id));
-        let base = { num: place.num, den: place.den };
-        if (touchesSpeed && sel.length) {
-          const speeds = sel.map((n) => speedOfNote(n, bpmEvents, chartRef.current.flyTime));
-          const uniform = speeds.every((s) => Math.abs(s.beats - speeds[0].beats) <= 0.0005);
-          if (uniform) base = { num: speeds[0].num, den: speeds[0].den };
-        }
-        const num = patch.num ?? base.num;
-        const den = patch.den ?? base.den;
-        return prev.map((n) => {
+      setNotes((prev) =>
+        prev.map((n) => {
           if (!set.has(n.id)) return n;
           let next = n;
           if (patch.vo !== undefined || patch.random !== undefined) {
             next = applyPlacementToNote(next, patch);
           }
-          if (touchesSpeed) {
+          if (patch.num !== undefined) {
+            // 按「该音符所在位置的 BPM」把 n/d 换成毫秒写进 fly
             next = {
               ...next,
-              // 按「该音符所在位置的 BPM」把 n/d 换成毫秒写进 fly
-              fly: fractionToMs(num, den, bpmAt(bpmEvents, n.time)),
-              flyDen: den,
+              fly: fractionToMs(patch.num, patch.den ?? place.den, bpmAt(bpmEvents, n.time)),
             };
           }
           return next;
-        });
-      });
+        }),
+      );
     },
-    [bpmEvents, place.den, place.num, touch],
+    [bpmEvents, place.den, touch],
   );
 
   const selectNote = useCallback((id: string, additive: boolean) => {
@@ -1163,28 +1152,31 @@ export default function App() {
   // 同侧同时押（双压）→ 金色闪烁光环
   const viewNotes = useMemo(() => markSim(notes), [notes]);
 
-  // 选中音符的下落时间（按各自 BPM 折算）：全是同一个值时给分数，多个值标 mixed
+  // 选中音符的下落时间（按各自 BPM 折算）；分子用当前分音（place.den）换算，多个值标 mixed
   const selectedSpeed = useMemo(() => {
     if (!selected.length) return null;
     const speeds = selected
       .map((id) => notes.find((n) => n.id === id))
       .filter((n): n is MNote => !!n)
-      .map((n) => speedOfNote(n, bpmEvents, chartRef.current.flyTime));
+      .map((n) => speedOfNote(n, bpmEvents, chartRef.current.flyTime, place.den));
     if (!speeds.length) return null;
     const first = speeds[0];
     const mixed = speeds.some((s) => Math.abs(s.beats - first.beats) > 0.0005);
     return { ...first, mixed, count: speeds.length };
-  }, [selected, notes, bpmEvents]);
+  }, [selected, notes, bpmEvents, place.den]);
 
-  // 「显示分音」：每颗音符中间的球速标签
+  // 「显示分音」：每颗音符中间的球速标签（只显示当前分音下的分子）
   const speedLabels = useMemo(() => {
     if (!showSpeed) return null;
     const map = new Map<string, string>();
     for (const n of viewNotes) {
-      map.set(n.id, speedLabel(speedOfNote(n, bpmEvents, chartRef.current.flyTime)));
+      map.set(
+        n.id,
+        speedLabel(speedOfNote(n, bpmEvents, chartRef.current.flyTime, place.den)),
+      );
     }
     return map;
-  }, [showSpeed, viewNotes, bpmEvents]);
+  }, [showSpeed, viewNotes, bpmEvents, place.den]);
 
   // 有未保存修改时关页面提示
   useEffect(() => {

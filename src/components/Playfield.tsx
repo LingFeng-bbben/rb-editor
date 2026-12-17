@@ -603,7 +603,6 @@ const Playfield = forwardRef<
         vo: place.vo,
         // 下落时间：n/d 个音符 → 拍数 × 该位置 BPM 的拍长
         fly: fractionToMs(place.num, place.den, bpmAt(bpmEvents, t)),
-        flyDen: place.den,
       });
       holdRef.current = { id: newId, startTime: t };
     } else if (tool === "bpm") {

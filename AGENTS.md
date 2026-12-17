@@ -85,8 +85,8 @@ PLAN.md                  功能清单与测试覆盖
   放大缩小时必须重算窗口并重新应用位移。
 - 谱面延迟（`rb-editor.delay`）只是编辑器设置：移动音频与波形，不改谱面数据，也不写进导出。
 - 暂停/停止会回到本次播放开始的位置（`playStartRef`），不要改成“停在当前位置”。
-- 下落时间：UI 用 `n/d` 分数（`n` 个 `1/d` 音符，`5/4` = 5 拍）；音符里仍存 `fly`（ms）+ 仅用于显示/还原分母的 `flyDen`；
-  换算统一走 `src/placement.ts`（`fractionToMs` / `speedOfNote` / `beatsToFraction`），BPM 取 hit 时刻。
+- 下落时间：分母是当前分音（下拉 3/4/6/8/16），分子 = 当前分母下的个数（`5/4` = 5 拍）；音符里只存 `fly`（ms）；
+  换分母只按比例换算分子、不改时长；换算统一走 `src/placement.ts`（`fractionToMs` / `speedOfNote` / `beatsToFraction`），BPM 取 hit 时刻。
 
 ## 提交与发布
 
