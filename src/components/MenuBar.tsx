@@ -68,9 +68,8 @@ function MenuBar({
 
   return (
     <header className="menubar" ref={barRef}>
-      <div className="brand">
-        <span className="brand__logo">RB</span>
-        <span className="brand__name">Reflec Beat plus 谱面编辑器</span>
+      <div className="brand" title="RB谱面编辑器">
+        <img className="brand__logo" src="/assets/parts/note_red.png" alt="RB谱面编辑器" />
       </div>
 
       <nav className="menus">
@@ -101,6 +100,15 @@ function MenuBar({
             )}
           </div>
         ))}
+        <a
+          className="menu__btn menu__link"
+          href="https://github.com/LingFeng-bbben/rb-editor"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="打开 GitHub 仓库"
+        >
+          Github
+        </a>
       </nav>
 
       {songTitle && (
