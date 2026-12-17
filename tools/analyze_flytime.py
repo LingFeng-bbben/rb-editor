@@ -112,6 +112,7 @@ def main():
     err_small = 0
     val_hist = collections.Counter()    # 标准时值
     beats_list = []
+    flies = []
     examples = {}
 
     for path in files:
@@ -132,6 +133,7 @@ def main():
             beats = fly * bpm / 60000.0
             total += 1
             beats_list.append(beats)
+            flies.append(fly)
             q = beats * 4
             beat12[round(q)] += 1
             if abs(q - round(q)) < 0.02:
@@ -167,6 +169,28 @@ def main():
     print("\n== 示例 ==")
     for name, (fly, bpm, beats, song) in examples.items():
         print(f"  {name:16s} fly={fly:5d}ms bpm={bpm:7.2f} beats={beats:6.3f}  例: {song}")
+
+    # ---------- 原始 flyTime（毫秒）分布 ----------
+    print("\n== flyTime 原始毫秒分布（与 BPM 无关） ==")
+    if total:
+        ms = sorted(flies)
+        def pct_ms(p):
+            return ms[int(len(ms) * p)]
+        print(f"  样本 {len(ms)} 条；最小 {ms[0]}  最大 {ms[-1]}  不同取值 {len(set(ms))} 个")
+        print(f"  平均 {sum(ms)/len(ms):.1f} ms  中位 {pct_ms(0.5)} ms  "
+              f"P10 {pct_ms(0.10)}  P25 {pct_ms(0.25)}  P75 {pct_ms(0.75)}  P90 {pct_ms(0.90)}  P99 {pct_ms(0.99)}")
+        buckets = collections.Counter()
+        for v in ms:
+            buckets[v // 250 * 250] += 1
+        print("  250ms 分桶：")
+        for lo in sorted(buckets):
+            c = buckets[lo]
+            bar = "#" * int(60.0 * c / max(buckets.values()))
+            print(f"    {lo:5d}-{lo+249:5d} ms  {c:8d}  {100.0*c/len(ms):5.2f}%  {bar}")
+        top = collections.Counter(ms).most_common(15)
+        print("  最常见的具体值：")
+        for v, c in top:
+            print(f"    {v:5d} ms  {c:8d}  {100.0*c/len(ms):5.2f}%")
 
 
 if __name__ == "__main__":
