@@ -53,6 +53,24 @@ docs/rb-notes.md       RBFF 字段语义（voFlag / flags / chain / 贴图映射
 PLAN.md                功能清单与测试覆盖
 ```
 
+## 部署到 Cloudflare Pages
+
+`master` 推送后由 [`.github/workflows/deploy-cf-pages.yml`](.github/workflows/deploy-cf-pages.yml) 自动跑 typecheck / test / build，并把 `dist` 部署到 Cloudflare Pages；也可以在 Actions 页面手动运行 **Deploy Cloudflare Pages**。
+
+首次配置：
+
+1. 在 Cloudflare Pages 创建一个 Direct Upload 项目，名称默认用 `rb-editor`（如用其他名称，在 GitHub 仓库的 Variables 中设置 `CF_PAGES_PROJECT`；Production branch 设为 `master`）。
+2. 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 添加：
+   - `CLOUDFLARE_API_TOKEN`：API Token，权限至少包含 **Account → Cloudflare Pages → Edit**；
+   - `CLOUDFLARE_ACCOUNT_ID`：Cloudflare 账户 ID。
+3. 推送 `master` 或在 Actions 里手动触发即可；构建验证失败时不会部署。
+
+也可以先用 Wrangler 建项目：
+
+```powershell
+pnpm dlx wrangler pages project create rb-editor --production-branch master
+```
+
 ## 还没做（按约定不做）
 
 - 背景音乐重新编码（导出直接复用原包 `bgm`，或用工程里解码后的音频重新加密）。

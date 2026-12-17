@@ -110,5 +110,6 @@ PLAN.md                  功能清单与测试覆盖
 
 - 主分支 `master`；构建产物 `dist/`、`*.tsbuildinfo` 不入库。
 - CI（`.github/workflows/ci.yml`）跑 typecheck → test → build。
+- Cloudflare Pages CD（`.github/workflows/deploy-cf-pages.yml`）：push `master` 后先 typecheck / test / build，再部署 `dist`；需要 secrets `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，项目名取 `vars.CF_PAGES_PROJECT`（默认 `rb-editor`）。
 - 需要实机验证时：`adb push <包> /sdcard/Documents/rb/test/`，然后在客户端「导入曲包 → 扫描应用导入目录」，
   日志用 `adb logcat -d | Select-String 'W ReflectBeat'` 看每个包的结果。
