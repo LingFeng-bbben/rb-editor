@@ -9,6 +9,7 @@ import {
   msToBeats,
   normalizePlacement,
   patchPlacement,
+  randomEnabled,
   speedLabel,
   speedOfNote,
   type Placement,
@@ -75,6 +76,21 @@ describe("applyPlacementToNote", () => {
   it("没有相关字段时返回原对象", () => {
     const note = { vo: false, random: false, lane: 3 };
     expect(applyPlacementToNote(note, { num: 6 })).toBe(note);
+  });
+
+  it("上排音符不能随机：勾随机后仍保持固定轨", () => {
+    expect(
+      applyPlacementToNote({ vo: false, random: false, top: true }, { random: true }),
+    ).toEqual({ vo: false, random: false, top: true });
+  });
+});
+
+describe("randomEnabled（放置时判断新音符是否随机）", () => {
+  it("只有普通入场（voFlag 2）且非上排才能随机", () => {
+    expect(randomEnabled({ random: true, vo: true }, false)).toBe(true);
+    expect(randomEnabled({ random: true, vo: false }, false)).toBe(false);
+    expect(randomEnabled({ random: true, vo: true }, true)).toBe(false);
+    expect(randomEnabled({ random: false, vo: true }, false)).toBe(false);
   });
 });
 

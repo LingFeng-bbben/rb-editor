@@ -162,7 +162,7 @@ function Toolbar({
         <button className="mini-btn" onClick={onReshuffle}>
           重新随机
         </button>
-        <p className="hint">只有普通入场能随机；勾随机会取消直着下落</p>
+        <p className="hint">只有普通入场能随机；上排（TOP）永远是固定轨</p>
       </section>
 
       <section className="tb__section">

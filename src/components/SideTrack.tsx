@@ -58,7 +58,9 @@ function NoteGlyph({
         style={{ left: x, top: yTail, height: Math.max(14, y - yTail) }}
       >
         <span className="long__body" />
-        <span className="long__head" />
+        <span className="long__head">
+          {n.random && <span className="random-ring" />}
+        </span>
         <span className="long__cap" />
         {speed && <span className="long__speed">{speed}</span>}
       </div>
@@ -142,6 +144,7 @@ function NoteGlyph({
           {arrows}
           {/* slide 的头：和普通音符一样挂在 hit 时间上 */}
           <span className={`note note--${n.side}`} data-id={n.id} style={{ left: x, top: y }}>
+            {n.random && <span className="random-ring" />}
             {speed && <span className="note__speed">{speed}</span>}
           </span>
           <span
@@ -159,6 +162,7 @@ function NoteGlyph({
 
   return (
     <span className={cls} data-id={n.id} style={{ left: x, top: y }}>
+      {n.random && <span className="random-ring" />}
       {speed && <span className="note__speed">{speed}</span>}
     </span>
   );

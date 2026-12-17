@@ -7,7 +7,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（19 文件 / 168 用例）
+pnpm test       # vitest（19 文件 / 171 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
@@ -22,7 +22,8 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
   多选、复制粘贴（Ctrl+C / Ctrl+V）、撤销重做。下落时间用「分子 + 分母下拉（3/4/6/8/16）」设置（默认 5/4 = 5 拍）；
   选中音符时显示当前分音下的分子（多个值显示「多值」），改分子会同步到选中音符，换分音只换算分子、不改变时长；
   「显示分音」在音符中间用绿字显示当前分音下的分子。
-  入场分两种：直着下落（`voFlag=0`，心形贴图，固定轨道）和普通入场（`voFlag=2`，圆贴图，可随机）。
+  入场分两种：直着下落（`voFlag=0`，心形贴图，固定轨道）和普通入场（`voFlag=2`，圆贴图，可随机）；
+  上排（TOP）音符始终是固定轨道，随机音符用绿色虚线圆环（黑色描边）闪烁。
 - **播放**：客户端固定 +1500ms 起播、判定线打击音、倍速、谱面延迟、波形与频谱着色；暂停会回到本次起播位置。
 - **工程**：`.rbproj`（谱面 + info + 音频 + 封面 + 原包图片条目），保存后可继续导出 `.rb`。
 - **导出**：重新生成 `info` / `note_*` / `artwork*`，`bgm` 缺失时用解码后的音频重新加密，

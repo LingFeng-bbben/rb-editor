@@ -28,7 +28,7 @@ import { findSlideNode } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
 import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
-import { fractionToMs } from "../placement";
+import { fractionToMs, randomEnabled } from "../placement";
 import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
 
@@ -588,19 +588,21 @@ const Playfield = forwardRef<
       }
       onClearSelection();
       const newId = `e${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
-      // 直着下落（voFlag 0）必须是固定轨道，只有普通入场（voFlag 2）才能随机
-      const isRandom = place.random && place.vo;
+      const isTop = hit.kind === "top";
+      // 直着下落（voFlag 0）和上排音符必须是固定轨道，只有主轨的普通入场（voFlag 2）才能随机
+      const isRandom = randomEnabled(place, isTop);
       // 轨道：随机时挑空旷的一列，否则用点击位置
       const lane = isRandom ? pickFreeLane(notes, hit.side, t) : hit.lane;
       onAddNote({
         id: newId,
         side: hit.side,
         lane,
-        top: hit.kind === "top",
+        top: isTop,
         time: t,
         kind: "note",
         random: isRandom,
-        vo: place.vo,
+        // 上排音符不走普通入场（voFlag 0）
+        vo: isTop ? false : place.vo,
         // 下落时间：n/d 个音符 → 拍数 × 该位置 BPM 的拍长
         fly: fractionToMs(place.num, place.den, bpmAt(bpmEvents, t)),
       });

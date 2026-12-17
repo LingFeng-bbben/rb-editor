@@ -63,7 +63,8 @@ export function assignRandomLanes(
   chains: string[][] = [],
 ): MNote[] {
   const rnd = mulberry32(seed || 1);
-  const out = notes.map((n) => ({ ...n }));
+  // 上排音符只能是固定轨道（即使导入数据里带了 random 也清掉）
+  const out = notes.map((n) => (n.top ? { ...n, random: false } : { ...n }));
   const byId = new Map(out.map((n) => [n.id, n]));
 
   for (const side of ["red", "blue"] as const) {

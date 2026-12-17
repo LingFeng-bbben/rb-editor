@@ -14,6 +14,13 @@ function n(over: Partial<MNote>): MNote {
 }
 
 describe("assignRandomLanes", () => {
+  it("上排音符不允许随机：分配时强制清掉 random", () => {
+    const top = n({ id: "t", top: true, random: true, lane: 0, time: 1000 });
+    const out = assignRandomLanes([top], 7);
+    expect(out[0].random).toBe(false);
+    expect(out[0].lane).toBe(0);
+  });
+
   it("随机音符不会落进同轨长按的时间范围", () => {
     const hold = n({ id: "h", random: false, lane: 3, time: 1000, kind: "long", longTime: 2000 });
     const rnd = n({ id: "r", random: true, time: 1500 });

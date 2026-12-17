@@ -121,19 +121,25 @@ export function patchPlacement(p: Placement, patch: Partial<Placement>): Placeme
   return next;
 }
 
+/** 上排音符不允许随机轨道；随机也只对普通入场（voFlag 2）生效 */
+export function randomEnabled(p: Pick<Placement, "random" | "vo">, top: boolean): boolean {
+  return p.random && p.vo && !top;
+}
+
 /**
  * 对已选音符应用同一条规则（返回新对象；没有相关字段时原样返回）。
  * 注意：只对用户在工具栏上改的字段生效，不会改写导入数据里没动过的组合。
  */
-export function applyPlacementToNote<T extends { vo?: boolean; random?: boolean }>(
-  note: T,
-  patch: Partial<Placement>,
-): T {
+export function applyPlacementToNote<
+  T extends { vo?: boolean; random?: boolean; top?: boolean },
+>(note: T, patch: Partial<Placement>): T {
   if (patch.vo === undefined && patch.random === undefined) return note;
   const next = { ...note };
   if (patch.vo !== undefined) next.vo = patch.vo;
   if (patch.random !== undefined) next.random = patch.random;
   if (patch.vo === false) next.random = false;
+  // 上排音符永远是固定轨道
+  if (next.random && next.top) next.random = false;
   if (next.random) next.vo = true;
   return next as T;
 }
