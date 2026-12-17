@@ -463,6 +463,11 @@ button {
   background: var(--line-soft);
 }
 
+.tb__row.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .tb__sub {
   margin: 0 0 6px;
   font-size: 9.5px;
@@ -1235,6 +1240,19 @@ button {
   );
   box-shadow: inset 0 0 6px rgba(255, 225, 160, 0.25), 0 0 2px rgba(255, 196, 81, 0.5);
   z-index: 0;
+}
+
+.slide__beam--preview {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* slide 创建时的跟随预览层 */
+.slide-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .slide__node {

@@ -24,7 +24,7 @@ import type { Waveform } from "../waveform";
 import type { BandAnalysis } from "../spectrum";
 import { buildGrid, barAt } from "../grid";
 import { bpmAt, snapStepMs, snapTime } from "../snap";
-import { findSlideNode } from "../slideEdit";
+import { slideNodes } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
 import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
@@ -552,10 +552,20 @@ const Playfield = forwardRef<
 
   const [pendingSource, setPendingSource] = useState<string | null>(null);
   const [pendingPos, setPendingPos] = useState<{ x: number; y: number } | null>(null);
-  const [slideStart, setSlideStart] = useState<{ id: string; lane: number } | null>(null);
+  const [slideStart, setSlideStart] = useState<{ id: string; lane: number; created: boolean } | null>(null);
+  /** 创建 slide 时的鼠标端点（静态时间坐标，和 scroll-y 层一起滚动） */
+  const [slidePos, setSlidePos] = useState<{ x: number; y: number } | null>(null);
   const holdRef = useRef<{ id: string; startTime: number } | null>(null);
   /** BPM 工具：正在拖动的 BPM 线（index 是 bpmEvents 里的下标） */
   const bpmDragRef = useRef<{ index: number; startY: number; moved: boolean } | null>(null);
+
+  // 切走 slide 工具时结束创建状态
+  useEffect(() => {
+    if (tool !== "slide") {
+      setSlideStart(null);
+      setSlidePos(null);
+    }
+  }, [tool]);
 
   const onMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -647,12 +657,34 @@ const Playfield = forwardRef<
       setPendingSource(null);
       setPendingPos(null);
     } else if (tool === "slide") {
+      // slide 只创建在主轨上
+      if (hit.kind !== "main") return;
       if (!slideStart) {
-        if (!id) return; // 第一次必须点在某颗音符上，选它的头
-        setSlideStart({ id, lane: hit.lane });
+        const existing = id ? noteById.get(id) : null;
+        if (existing) {
+          // 点到已有音符：直接把它当 slide 头（并清掉它的随机轨道）
+          if (existing.random) onUpdateNote(existing.id, { random: false });
+          setSlideStart({ id: existing.id, lane: hit.lane, created: false });
+          setSlidePos(null);
+          return;
+        }
+        // 空白轨道：先生成 slide 头（固定轨道，不能随机）
+        const newId = `e${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+        onAddNote({
+          id: newId,
+          side: hit.side,
+          lane: hit.lane,
+          time: t,
+          kind: "note",
+          random: false,
+          vo: place.vo,
+          fly: fractionToMs(place.num, place.den, bpmAt(bpmEvents, t)),
+        });
+        setSlideStart({ id: newId, lane: hit.lane, created: true });
+        setSlidePos(null);
         return;
       }
-      // 之后每次点击（音符上或空白处都行）都往末尾追加一段
+      // 之后每次点击都往末尾追加一个拐点
       onSlideNode(slideStart.id, hit.lane, t);
     }
   };
@@ -666,6 +698,10 @@ const Playfield = forwardRef<
     // 反射：选好源之后，连线跟着鼠标走
     if (tool === "reflect" && pendingSource) {
       setPendingPos({ x: e.clientX - rect.left, y: y - nowRef.current * pxPerMs() });
+    }
+    // slide 正在创建：黄色条子跟着鼠标
+    if (tool === "slide" && slideStart) {
+      setSlidePos({ x: e.clientX - rect.left, y: y - nowRef.current * pxPerMs() });
     }
 
     // BPM 工具：拖动已有 BPM 线，实时改时间（网格跟着走）
@@ -795,18 +831,22 @@ const Playfield = forwardRef<
     }
     const id = idAt(e);
     if (tool === "slide") {
-      // 右键删掉光标下的那个节点；没有节点就取消当前 slide
-      const hit = laneAt(e.clientX, e.clientY);
-      if (hit && slideStart) {
+      if (slideStart) {
+        // 正在创建 slide：右键确认生成（只点了头还没拐点时视为取消）
         const n = noteById.get(slideStart.id);
-        const t = yToTime(hit.y);
-        const idx = n ? findSlideNode(n, hit.lane, t, snapMs * 0.6) : -1;
-        if (idx > 0) {
-          onRemoveSlideNode(slideStart.id, idx);
-          return;
-        }
+        const path = n ? slideNodes(n) : [];
+        if (slideStart.created && path.length < 2) onRemoveNote(slideStart.id);
+        setSlideStart(null);
+        setSlidePos(null);
+        return;
       }
-      setSlideStart(null);
+      // 不在创建状态：右键只删 slide 的节点（包括头），普通音符不删
+      const nodeEl = (e.target as Element).closest("[data-slide-id]");
+      if (!nodeEl) return;
+      const slideId = nodeEl.getAttribute("data-slide-id");
+      const idx = Number(nodeEl.getAttribute("data-slide-index"));
+      if (!slideId || !Number.isFinite(idx)) return;
+      onRemoveSlideNode(slideId, idx);
       return;
     }
     if (!id) return;
@@ -845,6 +885,7 @@ const Playfield = forwardRef<
         onMouseLeave={() => {
           if (dragRef.current) finishDrag();
           setPendingPos(null);
+          setSlidePos(null);
         }}
         onContextMenu={onContextMenu}
       >
@@ -878,6 +919,32 @@ const Playfield = forwardRef<
 
         <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.red} onToggleSound={() => onToggleHitSound("red")} showRandom={showRandom} />
         <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.blue} onToggleSound={() => onToggleHitSound("blue")} showRandom={showRandom} />
+
+        {tool === "slide" && slideStart && slidePos && (() => {
+          const n = noteById.get(slideStart.id);
+          if (!n) return null;
+          const path = slideNodes(n);
+          const last = path[path.length - 1];
+          const x1 = mainLaneX(n.side, last.lane);
+          const y1 = yFor(last.time, judgeY, 0);
+          const dx = slidePos.x - x1;
+          const dy = slidePos.y - y1;
+          const len = Math.hypot(dx, dy);
+          if (len < 1) return null;
+          return (
+            <div className="slide-preview scroll-y">
+              <span
+                className="slide__beam slide__beam--preview"
+                style={{
+                  left: x1,
+                  top: y1 - 15,
+                  width: len,
+                  transform: `rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`,
+                }}
+              />
+            </div>
+          );
+        })()}
 
         <div className="bpm-layer scroll-y">
           {bpmLines.map((b) => (

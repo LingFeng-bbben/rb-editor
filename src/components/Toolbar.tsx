@@ -26,7 +26,7 @@ const TOOLS: { id: Tool; label: string; tip: string }[] = [
   {
     id: "slide",
     label: "Slide",
-    tip: "Slide：拖出轨迹",
+    tip: "Slide：点主轨生成头，再点追加拐点，右键确认生成；非创建状态右键删节点（含头）",
   },
   {
     id: "bpm",
@@ -218,8 +218,15 @@ function Toolbar({
           轨道
         </h3>
         <div
-          onClick={() => onPlace({ random: !place.random })}
-          title="随机轨道（position = 0xFFFF）：开局由客户端分配；只有普通入场能随机；上排（TOP）永远是固定轨"
+          className={`tb__row ${tool === "slide" ? "is-disabled" : ""}`}
+          onClick={() => {
+            if (tool !== "slide") onPlace({ random: !place.random });
+          }}
+          title={
+            tool === "slide"
+              ? "Slide 固定轨道，不能随机（开关保留给其它工具）"
+              : "随机轨道（position = 0xFFFF）：开局由客户端分配；只有普通入场能随机；上排（TOP）永远是固定轨"
+          }
         >
           <Check on={place.random} label="随机轨道" />
         </div>

@@ -7,7 +7,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（19 文件 / 173 用例）
+pnpm test       # vitest（19 文件 / 175 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```

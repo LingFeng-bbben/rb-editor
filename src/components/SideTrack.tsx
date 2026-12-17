@@ -153,6 +153,8 @@ function NoteGlyph({
           <span
             key={`n${i}`}
             className={`slide__node slide__node--${n.side} slide__node--${dir}`}
+            data-slide-id={n.id}
+            data-slide-index={i}
             style={{ left: p.x, top: p.y }}
           />
         );
@@ -172,12 +174,20 @@ function NoteGlyph({
           {segs}
           {arrows}
           {/* slide 的头：和普通音符一样挂在 hit 时间上 */}
-          <span className={cls} data-id={n.id} style={{ left: x, top: y }}>
+          <span
+            className={cls}
+            data-id={n.id}
+            data-slide-id={n.id}
+            data-slide-index={0}
+            style={{ left: x, top: y }}
+          >
             {showRandom && n.random && <span className="random-ring" />}
             {speed && <span className="note__speed">{speed}</span>}
           </span>
           <span
             className={`slide__cap slide__cap--${n.side}`}
+            data-slide-id={n.id}
+            data-slide-index={path.length - 1}
             style={{
               left: bLast.x + ux * 9,
               top: bLast.y + uy * 9,

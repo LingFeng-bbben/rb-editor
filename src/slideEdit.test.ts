@@ -49,10 +49,35 @@ describe("slide 节点编辑", () => {
     const out = removeSlideNode(slide(), 1);
     expect(out.kind).toBe("note");
     expect(out.slidePath).toBeUndefined();
+    expect(out.lane).toBe(3);
+    expect(out.time).toBe(1000);
   });
 
-  it("头节点不能删", () => {
-    expect(removeSlideNode(slide(), 0)).toEqual(slide());
+  it("删除头节点后下一个节点成为新头", () => {
+    const n = appendSlideNode(slide(), 2, 1400);
+    const out = removeSlideNode(n, 0);
+    expect(out.kind).toBe("slide");
+    expect(out.lane).toBe(5);
+    expect(out.time).toBe(1200);
+    expect(out.slidePath).toEqual([
+      { lane: 5, time: 1200 },
+      { lane: 2, time: 1400 },
+    ]);
+    expect(out.slideTo).toEqual({ lane: 2, time: 1400 });
+  });
+
+  it("只有两个节点时删头退回普通音符，并落在下一个节点上", () => {
+    const out = removeSlideNode(slide(), 0);
+    expect(out.kind).toBe("note");
+    expect(out.lane).toBe(5);
+    expect(out.time).toBe(1200);
+    expect(out.slidePath).toBeUndefined();
+    expect(out.slideTo).toBeUndefined();
+  });
+
+  it("追加节点会把随机轨道关掉", () => {
+    const out = appendSlideNode({ ...slide(), random: true }, 2, 1400);
+    expect(out.random).toBe(false);
   });
 
   it("findSlideNode 只匹配同轨道且容差内", () => {

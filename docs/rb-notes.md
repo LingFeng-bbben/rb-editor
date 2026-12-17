@@ -102,6 +102,7 @@ CSS 对应关系（选择器都限定到 `.note`，否则长按容器也会被�
 客户端只在普通入场（`voFlag=2`）上做随机分配。编辑器里的约定是：
 
 - 勾选「直着下落（VO）」⇒ `voFlag=0` + 固定轨道；勾选「随机轨道」会自动取消直着下落。
+- 创建 slide 时固定轨道（`random=false`），Slide 模式下随机轨道开关禁用。
 - 随机音符一律写 `voFlag=2`（`src/placement.ts` 的 `normalizePlacement` / `applyPlacementToNote`）。
 - 上排（`isTop=1`）音符永远是固定轨道：放置时点到上排会按定轨创建，选中 / 重新随机也会清掉 `random`。
 - 随机音符放置时先落在鼠标点击的轨道上，只有点「重新随机」才按空闲轨道重排（`assignRandomLanes`）。

@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（背景音乐重编码、预览片段 `pre` 生成、自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 19 个文件 / 173 个用例
+> 测试：`pnpm test` —— 19 个文件 / 175 个用例
 
 ---
 
@@ -31,7 +31,7 @@
 | 随机音符显示 | ✅ | 细、半透明的绿色虚线圆环（常亮），可在「显示」里用「用绿色虚线表示随机音符」开关；长按头 / slide 头同样显示；slide 头现在也带双压/随机/选中样式 |
 | 量化吸附跟随局部 BPM | ✅ | `src/snap.ts`，格点原点与网格一致 |
 | BPM 事件新增 / 改值 / 删除 / 拖动对齐网格 | ✅ | `src/bpmEdit.ts`；点空白新增、拖动已有线改时间（不越过相邻事件，导出/重新导入后保留原点）、右键删线；导出校验至少一条 |
-| slide 多段编辑（连续追加节点 / 右键删节点） | ✅ | `src/slideEdit.ts` |
+| slide 多段编辑（点击生成头 / 追加拐点 / 右键确认 / 右键删节点或头 / 固定轨道） | ✅ | `src/slideEdit.ts`；创建时黄色光带跟随鼠标；删头后下一个节点成为新头；Slide 模式只删 slide 节点 |
 | chain 框选成链（必须同轨）、右键拆链、重框时从旧链摘除 | ✅ | `src/chainPlan.ts`、`src/chainSelect.ts`；随机音符会立即收拢到同一轨且保持随机，非随机跨轨判不合法；重框时从旧链摘除 |
 | 反射连线（跨侧、按时间定父级、预览跟手、右键删、悬停实线） | ✅ | — |
 | 选择工具：框选（跨轨道/跨侧、Shift 追加）、Ctrl+A 全选、单击选择/清空 | ✅ | `src/components/Playfield.tsx`、`src/boxSelect.ts` |
@@ -75,7 +75,7 @@
 | `src/grid.test.ts` / `grid.boundary.test.ts` | 网格分段、变速点、窗口裁剪、`barAt` |
 | `src/snap.test.ts` | `bpmAt` / 步长 / 吸附 / 非 0 起点的格点原点 |
 | `src/bpmEdit.test.ts` | BPM 增改删、容差、最近事件 |
-| `src/slideEdit.test.ts` | slide 追加/删节点/退回音符/命中查找 |
+| `src/slideEdit.test.ts` | slide 追加/删节点/删头后晋升/退回音符/随机清除/命中查找 |
 | `src/selection.test.ts` | 选中切换、批量删除、chain 增删与重复检测 |
 | `src/notes.test.ts` | 池化可见性（超长 hold、多段 slide）、打击音事件（含 slide 节点与所属侧） |
 | `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移与夹紧（含 slide 尾部、上排） |
