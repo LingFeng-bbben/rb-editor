@@ -97,11 +97,25 @@ button {
   text-decoration: none;
 }
 
+.menu__icon {
+  flex: none;
+  opacity: 0.78;
+}
+
+.menu__item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
 .menu {
   position: relative;
 }
 
 .menu__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: none;
   border: 0;
   color: #b8c5d9;

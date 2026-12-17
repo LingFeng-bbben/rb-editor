@@ -41,6 +41,129 @@ const MENUS: { label: string; items: { cmd: Command; label: string; hint?: strin
 
 const DIFFS: Difficulty[] = ["Basic", "Medium", "Hard"];
 
+type MenuIconName = Command | "file" | "edit" | "github";
+
+function MenuIcon({ name }: { name: MenuIconName }) {
+  const common = {
+    className: "menu__icon",
+    width: 14,
+    height: 14,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (name) {
+    case "file":
+      return (
+        <svg {...common}>
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+          <path d="M14 3v6h6" />
+        </svg>
+      );
+    case "edit":
+      return (
+        <svg {...common}>
+          <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+          <path d="M13.5 6.5l4 4" />
+        </svg>
+      );
+    case "github":
+      return (
+        <svg {...common}>
+          <path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.3 4.3 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.3 4.3 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" />
+        </svg>
+      );
+    case "new":
+      return (
+        <svg {...common}>
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+          <path d="M14 3v6h6" />
+          <path d="M12 13v6M9 16h6" />
+        </svg>
+      );
+    case "import":
+      return (
+        <svg {...common}>
+          <path d="M12 3v12" />
+          <path d="M8 11l4 4 4-4" />
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+      );
+    case "open":
+      return (
+        <svg {...common}>
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </svg>
+      );
+    case "save":
+      return (
+        <svg {...common}>
+          <path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+          <path d="M7 3v5h8V3" />
+          <path d="M7 21v-7h10v7" />
+        </svg>
+      );
+    case "export":
+      return (
+        <svg {...common}>
+          <path d="M12 15V3" />
+          <path d="M8 7l4-4 4 4" />
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+      );
+    case "copy":
+      return (
+        <svg {...common}>
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      );
+    case "paste":
+      return (
+        <svg {...common}>
+          <rect x="8" y="2" width="8" height="4" rx="1" />
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+        </svg>
+      );
+    case "undo":
+      return (
+        <svg {...common}>
+          <path d="M9 14L4 9l5-5" />
+          <path d="M4 9h10a6 6 0 0 1 6 6v1" />
+        </svg>
+      );
+    case "redo":
+      return (
+        <svg {...common}>
+          <path d="M15 14l5-5-5-5" />
+          <path d="M20 9H10a6 6 0 0 0-6 6v1" />
+        </svg>
+      );
+    case "song":
+      return (
+        <svg {...common}>
+          <path d="M9 18V5l11-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="17" cy="16" r="3" />
+        </svg>
+      );
+    case "cover":
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <circle cx="8.5" cy="8.5" r="1.5" />
+          <path d="M21 15l-5-5L5 21" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
 function MenuBar({
   onCommand,
   difficulty,
@@ -79,7 +202,8 @@ function MenuBar({
               className={`menu__btn ${open === i ? "is-open" : ""}`}
               onClick={() => setOpen(open === i ? null : i)}
             >
-              {m.label}
+              <MenuIcon name={i === 0 ? "file" : "edit"} />
+              <span>{m.label}</span>
             </button>
             {open === i && (
               <div className="menu__panel">
@@ -92,7 +216,10 @@ function MenuBar({
                       setOpen(null);
                     }}
                   >
-                    <span>{it.label}</span>
+                    <span className="menu__item-label">
+                      <MenuIcon name={it.cmd} />
+                      <span>{it.label}</span>
+                    </span>
                     {it.hint && <span className="menu__hint">{it.hint}</span>}
                   </button>
                 ))}
@@ -107,7 +234,8 @@ function MenuBar({
           rel="noopener noreferrer"
           title="打开 GitHub 仓库"
         >
-          Github
+          <MenuIcon name="github" />
+          <span>Github</span>
         </a>
       </nav>
 
