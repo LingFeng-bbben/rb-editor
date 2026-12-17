@@ -2,6 +2,8 @@
 
 REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯前端，WebAudio 播放。
 
+在线使用：[https://rb-editor.pages.dev/](https://rb-editor.pages.dev/)
+
 ## 快速开始
 
 ```bash
@@ -54,6 +56,8 @@ PLAN.md                功能清单与测试覆盖
 ```
 
 ## 部署到 Cloudflare Pages
+
+在线站点：[https://rb-editor.pages.dev/](https://rb-editor.pages.dev/)
 
 `master` 推送后由 [`.github/workflows/deploy-cf-pages.yml`](.github/workflows/deploy-cf-pages.yml) 自动跑 typecheck / test / build，并用 `pnpm dlx wrangler@4 pages deploy` 把 `dist` 部署到 Cloudflare Pages；也可以在 Actions 页面手动运行 **Deploy Cloudflare Pages**。
 
