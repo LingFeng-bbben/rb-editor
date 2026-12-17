@@ -7,7 +7,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（19 文件 / 157 用例）
+pnpm test       # vitest（19 文件 / 164 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
@@ -19,7 +19,7 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 
 - **导入 `.rb`**：ZIP → Blowfish 解密 → info / RBFF / bgm，自动识别 K1/K2；三难度各自独立。
 - **编辑**：音符 / 长按 / slide / BPM 变化 / 反射配对 / chain；选择工具框选（Ctrl+A 全选）、
-  多选、复制粘贴（Ctrl+C / Ctrl+V）、撤销重做。
+  多选、复制粘贴（Ctrl+C / Ctrl+V）、撤销重做。下落时间按「拍」设置（默认 5 拍，可设分音）。
   入场分两种：直着下落（`voFlag=0`，心形贴图，固定轨道）和普通入场（`voFlag=2`，圆贴图，可随机）。
 - **播放**：客户端固定 +1500ms 起播、判定线打击音、倍速、谱面延迟、波形与频谱着色；暂停会回到本次起播位置。
 - **工程**：`.rbproj`（谱面 + info + 音频 + 封面 + 原包图片条目），保存后可继续导出 `.rb`。
@@ -32,7 +32,7 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 src/App.tsx            顶栏/工具栏/场地组装，播放时钟、撤销栈、三难度、导入导出
 src/components/        MenuBar / Toolbar / Playfield / SideTrack / Dialogs
 src/rb/                rbff 解析、rbffEncode 编码、blowfish、keys、package、exportRb、projFile、cover
-src/project.ts         ChartData / MNote / ProjectMeta 等类型（空谱面、克隆、默认飞行时间）
+src/project.ts         ChartData / MNote / ProjectMeta 等类型（空谱面、克隆、默认下落拍数）
 src/geometry.ts        轨道几何与时间↔像素换算
 src/grid.ts            网格与小节号（纯函数）
 src/snap.ts            局部 BPM 吸附（纯函数）

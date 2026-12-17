@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuBar, { type Command, type Difficulty } from "./components/MenuBar";
 import Toolbar, { type Tool } from "./components/Toolbar";
-import { applyPlacementToNote, patchPlacement, type Placement } from "./placement";
+import {
+  applyPlacementToNote,
+  beatsToMs,
+  DEFAULT_BEATS,
+  msToBeats,
+  patchPlacement,
+  type Placement,
+} from "./placement";
+import { bpmAt } from "./snap";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
 import { CoverDialog, ExportDialog, SongInfoDialog } from "./components/Dialogs";
 import { pxPerMs, setZoom } from "./geometry";
@@ -64,8 +72,13 @@ export default function App() {
   selectedRef.current = selected;
   // 未保存标记
   const [dirty, setDirty] = useState(false);
-  // 新音符的放置参数（飞行时间 / 入场 / 随机轨）：默认直着下落的固定轨音符
-  const [place, setPlace] = useState<Placement>({ fly: 2400, vo: false, random: false });
+  // 新音符的放置参数（下落时间拍数 / 入场 / 随机轨）：默认 5 拍、直着下落的固定轨音符
+  const [place, setPlace] = useState<Placement>({
+    beats: DEFAULT_BEATS,
+    div: 1,
+    vo: false,
+    random: false,
+  });
 
   const [chains, setChains] = useState<string[][]>([]);
   const [notes, setNotes] = useState<MNote[]>([]);
@@ -184,13 +197,27 @@ export default function App() {
       setPlace((prev) => patchPlacement(prev, patch));
       const ids = selectedRef.current;
       if (!ids.length) return;
-      if (patch.vo === undefined && patch.random === undefined) return;
+      const touchesNote = patch.vo !== undefined || patch.random !== undefined || patch.beats !== undefined;
+      if (!touchesNote) return;
       const set = new Set(ids);
       touch(`place:${ids.join(",")}`);
-      // 同一条规则也作用到选中音符：随机 ⇒ voFlag 2；直着下落 ⇒ 不能随机
-      setNotes((prev) => prev.map((n) => (set.has(n.id) ? applyPlacementToNote(n, patch) : n)));
+      // 同一条规则也作用到选中音符：随机 ⇒ voFlag 2；直着下落 ⇒ 不能随机；
+      // 下落时间按「该音符所在位置的 BPM」把拍数换成毫秒写进 fly
+      setNotes((prev) =>
+        prev.map((n) => {
+          if (!set.has(n.id)) return n;
+          let next = n;
+          if (patch.vo !== undefined || patch.random !== undefined) {
+            next = applyPlacementToNote(next, patch);
+          }
+          if (patch.beats !== undefined) {
+            next = { ...next, fly: beatsToMs(patch.beats, bpmAt(bpmEvents, n.time)) };
+          }
+          return next;
+        }),
+      );
     },
-    [touch],
+    [bpmEvents, touch],
   );
 
   const selectNote = useCallback((id: string, additive: boolean) => {
@@ -1127,13 +1154,23 @@ export default function App() {
 
   const selectedNote = selected.length === 1 ? notes.find((n) => n.id === selected[0]) : undefined;
   // 随机音符只会是普通入场（voFlag 2），所以选中随机音符时「直着下落」显示为未勾选
+  const selectedFly = selectedNote
+    ? (selectedNote.fly ?? chartRef.current.flyTime)
+    : undefined;
   const placeView: Placement = selectedNote
     ? {
         ...place,
+        // 选中音符的 fly 按它自己所在位置的 BPM 折算回拍数显示
+        beats:
+          selectedFly === undefined
+            ? place.beats
+            : Math.round(msToBeats(selectedFly, bpmAt(bpmEvents, selectedNote.time)) * 1000) / 1000,
         vo: !!selectedNote.vo || !!selectedNote.random,
         random: !!selectedNote.random,
       }
     : place;
+  // 工具栏里「约 X ms」用的当前 BPM（播放头位置）
+  const placeBpm = bpmAt(bpmEvents, nowRef.current);
 
   // 谱面结束时间（给滚动范围兜底）
   const chartEnd = useMemo(() => {
@@ -1173,6 +1210,7 @@ export default function App() {
           onReshuffle={reshuffle}
           place={placeView}
           onPlace={patchPlace}
+          bpm={placeBpm}
           zoom={zoom}
           onZoom={zoomStep}
           showGrid={showGrid}

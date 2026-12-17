@@ -28,6 +28,7 @@ import { findSlideNode } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
 import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
+import { beatsToMs } from "../placement";
 import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
 
@@ -108,7 +109,7 @@ const Playfield = forwardRef<
   onRemoveSlideNode: (id: string, index: number) => void;
   nearestBpm: (events: { time: number; bpm: number }[], time: number, tol: number) => { time: number; bpm: number } | null;
   /** 新音符的放置参数 */
-  place: { fly: number; vo: boolean; random: boolean };
+  place: { beats: number; vo: boolean; random: boolean };
   selected: string[];
   onSelect: (id: string, additive: boolean) => void;
   onSelectMany: (ids: string[], additive: boolean) => void;
@@ -597,7 +598,8 @@ const Playfield = forwardRef<
         kind: "note",
         random: isRandom,
         vo: place.vo,
-        fly: place.fly,
+        // 下落时间：拍数 × 该位置 BPM 的拍长
+        fly: beatsToMs(place.beats, bpmAt(bpmEvents, t)),
       });
       holdRef.current = { id: newId, startTime: t };
     } else if (tool === "bpm") {

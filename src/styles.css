@@ -399,6 +399,34 @@ button {
   color: #64748b;
 }
 
+.num__step {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #263144;
+  border-radius: 5px;
+  background: #111a26;
+  color: #a9b8cd;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+
+.num__step:hover {
+  border-color: #3d5c86;
+  background: #16233a;
+  color: #e6f2ff;
+}
+
+.tb__sub {
+  margin-top: 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: #66758b;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

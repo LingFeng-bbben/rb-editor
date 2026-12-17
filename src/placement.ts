@@ -1,11 +1,43 @@
-/** 放置参数：飞行时间 / 入场（voFlag）/ 随机轨道 */
+/** 放置参数：下落时间（拍）/ 入场（voFlag）/ 随机轨道 */
 export interface Placement {
-  /** 飞行时间 ms */
-  fly: number;
+  /**
+   * 下落时间，单位是「拍」：实际毫秒 = beats × 60000 / BPM。
+   * 1 拍 = 一个四分音符；默认 5 拍。
+   */
+  beats: number;
+  /** 分音：步长 1/div 拍（1、2、3、4、6、8、12、16） */
+  div: number;
   /** true = 普通入场（voFlag 2，圆贴图）；false = 直着下落（voFlag 0，心形贴图） */
   vo: boolean;
   /** 随机轨道（position = 0xFFFF） */
   random: boolean;
+}
+
+export const DEFAULT_BEATS = 5;
+export const BEAT_DIVS = [1, 2, 3, 4, 6, 8, 12, 16];
+export const MIN_BEATS = 0.125;
+export const MAX_BEATS = 64;
+
+/** 一拍的毫秒数（BPM 非法时按 150） */
+export function msPerBeat(bpm: number): number {
+  return 60000 / (bpm > 0 ? bpm : 150);
+}
+
+/** 拍数 → 下落时间（毫秒，至少 1ms） */
+export function beatsToMs(beats: number, bpm: number): number {
+  return Math.max(1, Math.round(beats * msPerBeat(bpm)));
+}
+
+/** 毫秒 → 拍数（用于把选中音符的 fly 显示成拍） */
+export function msToBeats(ms: number, bpm: number): number {
+  return ms / msPerBeat(bpm);
+}
+
+/** 按当前分音加减一拍的小步长，夹在 [MIN_BEATS, MAX_BEATS] */
+export function stepBeats(beats: number, dir: number, div: number): number {
+  const step = 1 / (div > 0 ? div : 1);
+  const next = Math.round((beats + dir * step) * 1000) / 1000;
+  return Math.max(MIN_BEATS, Math.min(MAX_BEATS, next));
 }
 
 /**

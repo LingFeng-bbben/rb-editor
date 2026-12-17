@@ -1,5 +1,12 @@
 import { memo } from "react";
-import type { Placement } from "../placement";
+import {
+  BEAT_DIVS,
+  MAX_BEATS,
+  MIN_BEATS,
+  beatsToMs,
+  stepBeats,
+  type Placement,
+} from "../placement";
 
 export type Tool = "select" | "note" | "slide" | "bpm" | "reflect" | "chain";
 
@@ -25,6 +32,7 @@ function Toolbar({
   onReshuffle,
   place,
   onPlace,
+  bpm,
   zoom,
   onZoom,
   showGrid,
@@ -42,6 +50,8 @@ function Toolbar({
   onReshuffle: () => void;
   place: Placement;
   onPlace: (patch: Partial<Placement>) => void;
+  /** 当前播放头位置的 BPM（用来显示拍数对应的毫秒） */
+  bpm: number;
   zoom: number;
   onZoom: (dir: number) => void;
   showGrid: boolean;
@@ -134,27 +144,66 @@ function Toolbar({
       </section>
 
       <section className="tb__section">
-        <h3 className="tb__title">飞行时间</h3>
+        <h3 className="tb__title">下落时间</h3>
         <div className="num">
+          <button
+            className="num__step"
+            onClick={() => onPlace({ beats: stepBeats(place.beats, -1, place.div) })}
+            aria-label="减少分音步长"
+          >
+            −
+          </button>
           <input
             type="number"
-            step={100}
-            value={place.fly}
-            onChange={(e) => onPlace({ fly: Math.max(100, Math.round(Number(e.target.value) || 0)) })}
+            step={1 / place.div}
+            min={MIN_BEATS}
+            max={MAX_BEATS}
+            value={place.beats}
+            onChange={(e) =>
+              onPlace({
+                beats: Math.max(
+                  MIN_BEATS,
+                  Math.min(MAX_BEATS, Math.round((Number(e.target.value) || 0) * 1000) / 1000),
+                ),
+              })
+            }
           />
-          <span>ms</span>
+          <span>拍</span>
+          <button
+            className="num__step"
+            onClick={() => onPlace({ beats: stepBeats(place.beats, 1, place.div) })}
+            aria-label="增加分音步长"
+          >
+            +
+          </button>
         </div>
         <div className="chips">
-          {[1800, 2400, 3000].map((v) => (
+          {[4, 5, 6, 8].map((v) => (
             <span
               key={v}
-              className={`chip ${v === place.fly ? "is-on" : ""}`}
-              onClick={() => onPlace({ fly: v })}
+              className={`chip ${v === place.beats ? "is-on" : ""}`}
+              onClick={() => onPlace({ beats: v })}
             >
-              {v}
+              {v} 拍
             </span>
           ))}
         </div>
+        <div className="tb__sub">分音</div>
+        <div className="chips">
+          {BEAT_DIVS.map((d) => (
+            <span
+              key={d}
+              className={`chip ${d === place.div ? "is-on" : ""}`}
+              onClick={() => onPlace({ div: d })}
+              title={`步长 1/${d} 拍`}
+            >
+              {d === 1 ? "1" : `1/${d}`}
+            </span>
+          ))}
+        </div>
+        <p className="hint">
+          约 {beatsToMs(place.beats, bpm)} ms（BPM {bpm}）
+        </p>
       </section>
 
       <section className="tb__section">
