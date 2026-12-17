@@ -86,6 +86,9 @@ PLAN.md                  功能清单与测试覆盖
 - **zip 条目要求**：条目必须 stored（不压缩）、长度 8 字节对齐、尾部 `[明文长度 u32][密文长度 u32]`（均大端），
   长度 = `(明文+7) & ~7`。任何一条不符合，客户端直接报「该曲包加密数据损坏」。
 - **info plist 必须 UTF-8**：日文/中文曲名按 8 位截断会产生非法 UTF-8，客户端同样报「加密数据损坏」。
+- **pnpm 12 校验 lockfile tarball URL**：本地配了 npm 镜像时，提交前检查 `pnpm-lock.yaml` 里不要出现
+  `tarball: https://registry.npmmirror.com/...`；仓库 `.npmrc` 已固定 `registry=https://registry.npmjs.org/`，
+  CI 使用 `pnpm install --frozen-lockfile` 会校验 tarball URL 与官方元数据是否一致。
 
 ## 播放与时间轴
 
