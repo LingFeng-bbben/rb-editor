@@ -3,10 +3,12 @@ import MenuBar, { type Command, type Difficulty } from "./components/MenuBar";
 import Toolbar, { type Tool } from "./components/Toolbar";
 import {
   applyPlacementToNote,
-  beatsToMs,
-  DEFAULT_BEATS,
-  msToBeats,
+  DEFAULT_DEN,
+  DEFAULT_NUM,
+  fractionToMs,
   patchPlacement,
+  speedLabel,
+  speedOfNote,
   type Placement,
 } from "./placement";
 import { bpmAt } from "./snap";
@@ -72,13 +74,17 @@ export default function App() {
   selectedRef.current = selected;
   // 未保存标记
   const [dirty, setDirty] = useState(false);
-  // 新音符的放置参数（下落时间拍数 / 入场 / 随机轨）：默认 5 拍、直着下落的固定轨音符
+  // 新音符的放置参数（下落时间分数 / 入场 / 随机轨）：默认 5/4（5 拍）、直着下落的固定轨音符
   const [place, setPlace] = useState<Placement>({
-    beats: DEFAULT_BEATS,
-    div: 1,
+    num: DEFAULT_NUM,
+    den: DEFAULT_DEN,
     vo: false,
     random: false,
   });
+  // 在音符球中间显示球速（5/4 这种）
+  const [showSpeed, setShowSpeed] = useState(
+    () => localStorage.getItem("rb-editor.showSpeed") === "1",
+  );
 
   const [chains, setChains] = useState<string[][]>([]);
   const [notes, setNotes] = useState<MNote[]>([]);
@@ -197,27 +203,41 @@ export default function App() {
       setPlace((prev) => patchPlacement(prev, patch));
       const ids = selectedRef.current;
       if (!ids.length) return;
-      const touchesNote = patch.vo !== undefined || patch.random !== undefined || patch.beats !== undefined;
+      const touchesSpeed = patch.num !== undefined || patch.den !== undefined;
+      const touchesNote = patch.vo !== undefined || patch.random !== undefined || touchesSpeed;
       if (!touchesNote) return;
       const set = new Set(ids);
       touch(`place:${ids.join(",")}`);
-      // 同一条规则也作用到选中音符：随机 ⇒ voFlag 2；直着下落 ⇒ 不能随机；
-      // 下落时间按「该音符所在位置的 BPM」把拍数换成毫秒写进 fly
-      setNotes((prev) =>
-        prev.map((n) => {
+      setNotes((prev) => {
+        // 选中音符的值（多个值还没统一时，以当前面板的分数为基准补另一个框）
+        const sel = prev.filter((n) => set.has(n.id));
+        let base = { num: place.num, den: place.den };
+        if (touchesSpeed && sel.length) {
+          const speeds = sel.map((n) => speedOfNote(n, bpmEvents, chartRef.current.flyTime));
+          const uniform = speeds.every((s) => Math.abs(s.beats - speeds[0].beats) <= 0.0005);
+          if (uniform) base = { num: speeds[0].num, den: speeds[0].den };
+        }
+        const num = patch.num ?? base.num;
+        const den = patch.den ?? base.den;
+        return prev.map((n) => {
           if (!set.has(n.id)) return n;
           let next = n;
           if (patch.vo !== undefined || patch.random !== undefined) {
             next = applyPlacementToNote(next, patch);
           }
-          if (patch.beats !== undefined) {
-            next = { ...next, fly: beatsToMs(patch.beats, bpmAt(bpmEvents, n.time)) };
+          if (touchesSpeed) {
+            next = {
+              ...next,
+              // 按「该音符所在位置的 BPM」把 n/d 换成毫秒写进 fly
+              fly: fractionToMs(num, den, bpmAt(bpmEvents, n.time)),
+              flyDen: den,
+            };
           }
           return next;
-        }),
-      );
+        });
+      });
     },
-    [bpmEvents, touch],
+    [bpmEvents, place.den, place.num, touch],
   );
 
   const selectNote = useCallback((id: string, additive: boolean) => {
@@ -1075,6 +1095,15 @@ export default function App() {
     }
   }, [zoom]);
 
+  // 「显示分音」开关持久化
+  useEffect(() => {
+    try {
+      localStorage.setItem("rb-editor.showSpeed", showSpeed ? "1" : "0");
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }, [showSpeed]);
+
   // 倍速变化：播放中重新起播，让 playbackRate 生效
   useEffect(() => {
     if (!playingRef.current) return;
@@ -1134,6 +1163,29 @@ export default function App() {
   // 同侧同时押（双压）→ 金色闪烁光环
   const viewNotes = useMemo(() => markSim(notes), [notes]);
 
+  // 选中音符的下落时间（按各自 BPM 折算）：全是同一个值时给分数，多个值标 mixed
+  const selectedSpeed = useMemo(() => {
+    if (!selected.length) return null;
+    const speeds = selected
+      .map((id) => notes.find((n) => n.id === id))
+      .filter((n): n is MNote => !!n)
+      .map((n) => speedOfNote(n, bpmEvents, chartRef.current.flyTime));
+    if (!speeds.length) return null;
+    const first = speeds[0];
+    const mixed = speeds.some((s) => Math.abs(s.beats - first.beats) > 0.0005);
+    return { ...first, mixed, count: speeds.length };
+  }, [selected, notes, bpmEvents]);
+
+  // 「显示分音」：每颗音符中间的球速标签
+  const speedLabels = useMemo(() => {
+    if (!showSpeed) return null;
+    const map = new Map<string, string>();
+    for (const n of viewNotes) {
+      map.set(n.id, speedLabel(speedOfNote(n, bpmEvents, chartRef.current.flyTime)));
+    }
+    return map;
+  }, [showSpeed, viewNotes, bpmEvents]);
+
   // 有未保存修改时关页面提示
   useEffect(() => {
     if (!dirty) return;
@@ -1154,17 +1206,9 @@ export default function App() {
 
   const selectedNote = selected.length === 1 ? notes.find((n) => n.id === selected[0]) : undefined;
   // 随机音符只会是普通入场（voFlag 2），所以选中随机音符时「直着下落」显示为未勾选
-  const selectedFly = selectedNote
-    ? (selectedNote.fly ?? chartRef.current.flyTime)
-    : undefined;
   const placeView: Placement = selectedNote
     ? {
         ...place,
-        // 选中音符的 fly 按它自己所在位置的 BPM 折算回拍数显示
-        beats:
-          selectedFly === undefined
-            ? place.beats
-            : Math.round(msToBeats(selectedFly, bpmAt(bpmEvents, selectedNote.time)) * 1000) / 1000,
         vo: !!selectedNote.vo || !!selectedNote.random,
         random: !!selectedNote.random,
       }
@@ -1211,6 +1255,9 @@ export default function App() {
           place={placeView}
           onPlace={patchPlace}
           bpm={placeBpm}
+          selectedSpeed={selectedSpeed}
+          showSpeed={showSpeed}
+          onShowSpeed={setShowSpeed}
           zoom={zoom}
           onZoom={zoomStep}
           showGrid={showGrid}
@@ -1263,6 +1310,7 @@ export default function App() {
           onRemoveSlideNode={dropSlideNode}
           nearestBpm={nearestBpm}
           place={placeView}
+          speedLabels={speedLabels}
         />
       </div>
 

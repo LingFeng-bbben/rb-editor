@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 19 文件 / 164 用例）
+pnpm test        # vitest，单元测试（当前 19 文件 / 168 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -85,6 +85,8 @@ PLAN.md                  功能清单与测试覆盖
   放大缩小时必须重算窗口并重新应用位移。
 - 谱面延迟（`rb-editor.delay`）只是编辑器设置：移动音频与波形，不改谱面数据，也不写进导出。
 - 暂停/停止会回到本次播放开始的位置（`playStartRef`），不要改成“停在当前位置”。
+- 下落时间：UI 用 `n/d` 分数（`n` 个 `1/d` 音符，`5/4` = 5 拍）；音符里仍存 `fly`（ms）+ 仅用于显示/还原分母的 `flyDen`；
+  换算统一走 `src/placement.ts`（`fractionToMs` / `speedOfNote` / `beatsToFraction`），BPM 取 hit 时刻。
 
 ## 提交与发布
 

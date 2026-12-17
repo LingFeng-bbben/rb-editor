@@ -1,22 +1,29 @@
-/** 放置参数：下落时间（拍）/ 入场（voFlag）/ 随机轨道 */
+import type { MNote } from "./project";
+import { bpmAt, type BpmPoint } from "./snap";
+
+/**
+ * 放置参数：下落时间（分数形式 n/d）/ 入场（voFlag）/ 随机轨道。
+ * n/d 表示「n 个 1/d 音符」：5/4 = 5 个四分音符 = 5 拍，5/8 = 5 个八分音符 = 2.5 拍。
+ */
 export interface Placement {
-  /**
-   * 下落时间，单位是「拍」：实际毫秒 = beats × 60000 / BPM。
-   * 1 拍 = 一个四分音符；默认 5 拍。
-   */
-  beats: number;
-  /** 分音：步长 1/div 拍（1、2、3、4、6、8、12、16） */
-  div: number;
+  /** 分子：音符个数 */
+  num: number;
+  /** 分母 / 分音：4 = 四分音符、8 = 八分音符、16 = 十六分音符…… */
+  den: number;
   /** true = 普通入场（voFlag 2，圆贴图）；false = 直着下落（voFlag 0，心形贴图） */
   vo: boolean;
   /** 随机轨道（position = 0xFFFF） */
   random: boolean;
 }
 
-export const DEFAULT_BEATS = 5;
-export const BEAT_DIVS = [1, 2, 3, 4, 6, 8, 12, 16];
-export const MIN_BEATS = 0.125;
-export const MAX_BEATS = 64;
+export const DEFAULT_NUM = 5;
+export const DEFAULT_DEN = 4;
+export const MIN_NUM = 1;
+export const MAX_NUM = 999;
+export const MIN_DEN = 1;
+export const MAX_DEN = 64;
+/** 显示/换算时优先尝试的分音（4、8、16、32、64） */
+const DEN_CANDIDATES = [4, 8, 16, 32, 64];
 
 /** 一拍的毫秒数（BPM 非法时按 150） */
 export function msPerBeat(bpm: number): number {
@@ -28,16 +35,64 @@ export function beatsToMs(beats: number, bpm: number): number {
   return Math.max(1, Math.round(beats * msPerBeat(bpm)));
 }
 
-/** 毫秒 → 拍数（用于把选中音符的 fly 显示成拍） */
+/** 毫秒 → 拍数 */
 export function msToBeats(ms: number, bpm: number): number {
   return ms / msPerBeat(bpm);
 }
 
-/** 按当前分音加减一拍的小步长，夹在 [MIN_BEATS, MAX_BEATS] */
-export function stepBeats(beats: number, dir: number, div: number): number {
-  const step = 1 / (div > 0 ? div : 1);
-  const next = Math.round((beats + dir * step) * 1000) / 1000;
-  return Math.max(MIN_BEATS, Math.min(MAX_BEATS, next));
+/** n 个 1/d 音符 = n × 4/d 拍 */
+export function fractionToBeats(num: number, den: number): number {
+  return den > 0 ? (num * 4) / den : 0;
+}
+
+/** 分数形式的下落时间 → 毫秒（BPM 取音符 hit 时刻） */
+export function fractionToMs(num: number, den: number, bpm: number): number {
+  return beatsToMs(fractionToBeats(num, den), bpm);
+}
+
+function round3(v: number) {
+  return Math.round(v * 1000) / 1000;
+}
+
+/** 拍数 → 分数：优先用给定分母；否则在 4/8/16/32/64 里找能让分子成整数的 */
+export function beatsToFraction(beats: number, den?: number): { num: number; den: number } {
+  if (den && den > 0) return { num: round3((beats * den) / 4), den };
+  for (const d of DEN_CANDIDATES) {
+    const raw = (beats * d) / 4;
+    if (Math.abs(raw - Math.round(raw)) < 1e-6) return { num: Math.round(raw), den: d };
+  }
+  // 对不上任何分音网格（比如导入的奇怪毫秒值）：用 4 分音符 + 小数分子
+  return { num: round3(beats), den: 4 };
+}
+
+export interface NoteSpeed {
+  num: number;
+  den: number;
+  beats: number;
+  ms: number;
+}
+
+/** 一颗音符的下落时间（拍 / 毫秒 / 分数），BPM 取 hit 时刻 */
+export function speedOfNote(
+  n: Pick<MNote, "time" | "fly" | "flyDen">,
+  events: BpmPoint[],
+  fallbackFly = 2400,
+): NoteSpeed {
+  const bpm = bpmAt(events, n.time);
+  const ms = n.fly ?? fallbackFly;
+  const beats = msToBeats(ms, bpm);
+  const f = beatsToFraction(beats, n.flyDen);
+  return { ...f, beats, ms };
+}
+
+/** 显示用的数字格式：整数直接显示，小数最多两位 */
+export function formatNum(v: number): string {
+  return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
+}
+
+/** 球速标签，如 5/4 */
+export function speedLabel(s: { num: number; den: number }): string {
+  return `${formatNum(s.num)}/${s.den}`;
 }
 
 /**

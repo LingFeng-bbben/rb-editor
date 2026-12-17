@@ -30,6 +30,8 @@ export interface MNote {
   vo?: boolean;
   /** 飞行时间（spawn → hit），导出时写进 RBFF */
   fly?: number;
+  /** 设置下落时间时用的分音（分母），只用于显示/还原分数，导出不写 */
+  flyDen?: number;
   /** flags 的 0x01 位：客户端用普通圆贴图、不走箭头 */
   plain?: boolean;
   slideTo?: { lane: number; time: number };

@@ -1,10 +1,10 @@
 import { memo } from "react";
 import {
-  BEAT_DIVS,
-  MAX_BEATS,
-  MIN_BEATS,
-  beatsToMs,
-  stepBeats,
+  MAX_DEN,
+  MAX_NUM,
+  formatNum,
+  fractionToBeats,
+  fractionToMs,
   type Placement,
 } from "../placement";
 
@@ -33,6 +33,9 @@ function Toolbar({
   place,
   onPlace,
   bpm,
+  selectedSpeed,
+  showSpeed,
+  onShowSpeed,
   zoom,
   onZoom,
   showGrid,
@@ -52,6 +55,17 @@ function Toolbar({
   onPlace: (patch: Partial<Placement>) => void;
   /** 当前播放头位置的 BPM（用来显示拍数对应的毫秒） */
   bpm: number;
+  /** 选中音符的下落时间汇总；null = 没选中 */
+  selectedSpeed: {
+    num: number;
+    den: number;
+    beats: number;
+    ms: number;
+    mixed: boolean;
+    count: number;
+  } | null;
+  showSpeed: boolean;
+  onShowSpeed: (v: boolean) => void;
   zoom: number;
   onZoom: (dir: number) => void;
   showGrid: boolean;
@@ -62,6 +76,14 @@ function Toolbar({
   onCopy: () => void;
   onPaste: () => void;
 }) {
+  const mixed = selectedSpeed?.mixed ?? false;
+  const numValue: number | "" = mixed ? "" : (selectedSpeed?.num ?? place.num);
+  const denValue: number | "" = mixed ? "" : (selectedSpeed?.den ?? place.den);
+  const speedHint = selectedSpeed
+    ? selectedSpeed.mixed
+      ? `选中 ${selectedSpeed.count} 个音符：多值`
+      : `选中 ${selectedSpeed.count} 个音符 · ${formatNum(selectedSpeed.beats)} 拍 · 约 ${Math.round(selectedSpeed.ms)} ms`
+    : `${formatNum(fractionToBeats(place.num, place.den))} 拍 · 约 ${fractionToMs(place.num, place.den, bpm)} ms（BPM ${bpm}）`;
 
   return (
     <aside className="tb">
@@ -145,65 +167,39 @@ function Toolbar({
 
       <section className="tb__section">
         <h3 className="tb__title">下落时间</h3>
-        <div className="num">
-          <button
-            className="num__step"
-            onClick={() => onPlace({ beats: stepBeats(place.beats, -1, place.div) })}
-            aria-label="减少分音步长"
-          >
-            −
-          </button>
+        <div className="speed">
           <input
+            className="speed__input"
             type="number"
-            step={1 / place.div}
-            min={MIN_BEATS}
-            max={MAX_BEATS}
-            value={place.beats}
-            onChange={(e) =>
-              onPlace({
-                beats: Math.max(
-                  MIN_BEATS,
-                  Math.min(MAX_BEATS, Math.round((Number(e.target.value) || 0) * 1000) / 1000),
-                ),
-              })
-            }
+            min={1}
+            max={MAX_NUM}
+            step={1}
+            value={numValue}
+            placeholder={mixed ? "多值" : undefined}
+            title="分子：n 个 1/d 音符"
+            onChange={(e) => {
+              const v = Math.floor(Number(e.target.value));
+              if (Number.isFinite(v) && v >= 1) onPlace({ num: Math.min(MAX_NUM, v) });
+            }}
           />
-          <span>拍</span>
-          <button
-            className="num__step"
-            onClick={() => onPlace({ beats: stepBeats(place.beats, 1, place.div) })}
-            aria-label="增加分音步长"
-          >
-            +
-          </button>
+          <span className="speed__slash">/</span>
+          <input
+            className="speed__input"
+            type="number"
+            min={1}
+            max={MAX_DEN}
+            step={1}
+            value={denValue}
+            placeholder={mixed ? "多值" : undefined}
+            title="分音（分母）：4 = 四分音符，8 = 八分音符，16 = 十六分音符……"
+            onChange={(e) => {
+              const v = Math.floor(Number(e.target.value));
+              if (Number.isFinite(v) && v >= 1) onPlace({ den: Math.min(MAX_DEN, v) });
+            }}
+          />
         </div>
-        <div className="chips">
-          {[4, 5, 6, 8].map((v) => (
-            <span
-              key={v}
-              className={`chip ${v === place.beats ? "is-on" : ""}`}
-              onClick={() => onPlace({ beats: v })}
-            >
-              {v} 拍
-            </span>
-          ))}
-        </div>
-        <div className="tb__sub">分音</div>
-        <div className="chips">
-          {BEAT_DIVS.map((d) => (
-            <span
-              key={d}
-              className={`chip ${d === place.div ? "is-on" : ""}`}
-              onClick={() => onPlace({ div: d })}
-              title={`步长 1/${d} 拍`}
-            >
-              {d === 1 ? "1" : `1/${d}`}
-            </span>
-          ))}
-        </div>
-        <p className="hint">
-          约 {beatsToMs(place.beats, bpm)} ms（BPM {bpm}）
-        </p>
+        <p className="hint">{speedHint}</p>
+        <p className="hint">n/d = n 个 1/d 音符，如 5/4 = 5 拍、5/8 = 2.5 拍</p>
       </section>
 
       <section className="tb__section">
@@ -225,6 +221,9 @@ function Toolbar({
         </div>
         <div onClick={() => onHitSound(!hitSound)}>
           <Check on={hitSound} label="判定线打击音" />
+        </div>
+        <div onClick={() => onShowSpeed(!showSpeed)}>
+          <Check on={showSpeed} label="显示分音" hint="在音符中间显示球速，如 5/4" />
         </div>
       </section>
 

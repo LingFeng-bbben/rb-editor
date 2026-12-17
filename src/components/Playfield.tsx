@@ -28,7 +28,7 @@ import { findSlideNode } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
 import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
-import { beatsToMs } from "../placement";
+import { fractionToMs } from "../placement";
 import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
 
@@ -109,7 +109,9 @@ const Playfield = forwardRef<
   onRemoveSlideNode: (id: string, index: number) => void;
   nearestBpm: (events: { time: number; bpm: number }[], time: number, tol: number) => { time: number; bpm: number } | null;
   /** 新音符的放置参数 */
-  place: { beats: number; vo: boolean; random: boolean };
+  place: { num: number; den: number; vo: boolean; random: boolean };
+  /** 「显示分音」：id → 球速标签（5/4） */
+  speedLabels: Map<string, string> | null;
   selected: string[];
   onSelect: (id: string, additive: boolean) => void;
   onSelectMany: (ids: string[], additive: boolean) => void;
@@ -154,6 +156,7 @@ const Playfield = forwardRef<
   onRemoveSlideNode,
   nearestBpm,
   place,
+  speedLabels,
   selected,
   onSelect,
   onSelectMany,
@@ -598,8 +601,9 @@ const Playfield = forwardRef<
         kind: "note",
         random: isRandom,
         vo: place.vo,
-        // 下落时间：拍数 × 该位置 BPM 的拍长
-        fly: beatsToMs(place.beats, bpmAt(bpmEvents, t)),
+        // 下落时间：n/d 个音符 → 拍数 × 该位置 BPM 的拍长
+        fly: fractionToMs(place.num, place.den, bpmAt(bpmEvents, t)),
+        flyDen: place.den,
       });
       holdRef.current = { id: newId, startTime: t };
     } else if (tool === "bpm") {
@@ -864,8 +868,8 @@ const Playfield = forwardRef<
           <span className="wavecol__label">AUDIO</span>
         </div>
 
-        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} />
-        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} />
+        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} />
+        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} />
 
         <div className="bpm-layer scroll-y">
           {bpmLines.map((b) => (

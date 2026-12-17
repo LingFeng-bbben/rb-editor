@@ -370,61 +370,50 @@ button {
   color: #5c6a80;
 }
 
-.num {
+.speed {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 9px;
+  justify-content: center;
+  gap: 8px;
+}
+
+.speed__input {
+  width: 76px;
+  height: 34px;
+  padding: 0 6px;
+  text-align: center;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e9f0fa;
   background: #0b1119;
   border: 1px solid #1b2534;
   border-radius: 9px;
-}
-
-.num input {
-  flex: 1;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #e6eefb;
-  font-family: inherit;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
   outline: none;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
 }
 
-.num span {
-  font-size: 10px;
-  color: #64748b;
+.speed__input:focus {
+  border-color: rgba(90, 170, 255, 0.7);
+  box-shadow: 0 0 0 2px rgba(70, 140, 255, 0.15);
 }
 
-.num__step {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid #263144;
-  border-radius: 5px;
-  background: #111a26;
-  color: #a9b8cd;
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  transition: border-color 0.12s, color 0.12s, background 0.12s;
+.speed__input::-webkit-outer-spin-button,
+.speed__input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
-.num__step:hover {
-  border-color: #3d5c86;
-  background: #16233a;
-  color: #e6f2ff;
+.speed__input::placeholder {
+  color: #7d8ba2;
+  font-size: 11px;
+  font-weight: 500;
 }
 
-.tb__sub {
-  margin-top: 8px;
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  color: #66758b;
+.speed__slash {
+  font-size: 16px;
+  color: #7d8ba2;
 }
 
 .chips {
@@ -975,6 +964,32 @@ button {
 
 .note.note--top.note--blue {
   background-image: url("/assets/parts/top_blue.png");
+}
+
+/* 「显示分音」：音符球中间的球速标签（绿字 + 黑描边） */
+.note__speed,
+.long__speed {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #55ff7d;
+  -webkit-text-stroke: 2.6px #000;
+  paint-order: stroke fill;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 长按的球在头部（容器底端再往下一点） */
+.long__speed {
+  top: calc(100% + 4px);
 }
 
 /* 反射目标：心形音符（voFlag=0）用金色心，圆形音符（voFlag=2 / 随机 / 0x01）用金色圆 */

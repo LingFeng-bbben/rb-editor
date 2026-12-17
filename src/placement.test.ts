@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   applyPlacementToNote,
-  beatsToMs,
+  beatsToFraction,
+  formatNum,
+  fractionToBeats,
+  fractionToMs,
   msPerBeat,
   msToBeats,
   normalizePlacement,
   patchPlacement,
-  stepBeats,
+  speedLabel,
+  speedOfNote,
   type Placement,
 } from "./placement";
 
-const base: Placement = { beats: 5, div: 1, vo: false, random: false };
+const base: Placement = { num: 5, den: 4, vo: false, random: false };
+const events = [{ time: 0, bpm: 150 }];
 
 describe("normalizePlacement", () => {
   it("直着下落（voFlag 0）不能随机", () => {
@@ -19,7 +24,7 @@ describe("normalizePlacement", () => {
 
   it("已经合法时原样返回", () => {
     expect(normalizePlacement(base)).toBe(base);
-    const normal: Placement = { beats: 4, div: 2, vo: true, random: true };
+    const normal: Placement = { num: 5, den: 8, vo: true, random: true };
     expect(normalizePlacement(normal)).toBe(normal);
   });
 });
@@ -30,12 +35,12 @@ describe("patchPlacement", () => {
   });
 
   it("勾选直着下落 → 自动取消随机", () => {
-    const random: Placement = { beats: 5, div: 1, vo: true, random: true };
+    const random: Placement = { num: 5, den: 4, vo: true, random: true };
     expect(patchPlacement(random, { vo: false })).toEqual({ ...random, vo: false, random: false });
   });
 
-  it("只改下落拍数不动入场/随机", () => {
-    expect(patchPlacement({ ...base, vo: false }, { beats: 6 })).toEqual({ ...base, beats: 6 });
+  it("只改分音不动入场/随机", () => {
+    expect(patchPlacement({ ...base, vo: false }, { den: 8 })).toEqual({ ...base, den: 8 });
   });
 });
 
@@ -56,22 +61,35 @@ describe("applyPlacementToNote", () => {
 
   it("没有相关字段时返回原对象", () => {
     const note = { vo: false, random: false, lane: 3 };
-    expect(applyPlacementToNote(note, { beats: 6 })).toBe(note);
+    expect(applyPlacementToNote(note, { num: 6 })).toBe(note);
   });
 });
 
-describe("拍数 ↔ 毫秒", () => {
-  it("150 BPM 时一拍 400ms，默认 5 拍 = 2000ms", () => {
+describe("n/d 分数与拍数", () => {
+  it("5/4 = 5 个四分音符 = 5 拍；5/8 = 2.5 拍", () => {
+    expect(fractionToBeats(5, 4)).toBe(5);
+    expect(fractionToBeats(5, 8)).toBe(2.5);
+    expect(fractionToBeats(21, 16)).toBe(5.25);
+  });
+
+  it("150 BPM 时 5/4 = 2000ms，5/8 = 1000ms", () => {
     expect(msPerBeat(150)).toBe(400);
-    expect(beatsToMs(5, 150)).toBe(2000);
+    expect(fractionToMs(5, 4, 150)).toBe(2000);
+    expect(fractionToMs(5, 8, 150)).toBe(1000);
   });
 
-  it("120 BPM 时 5 拍 = 2500ms，分音 1/4 拍 = 125ms", () => {
-    expect(beatsToMs(5, 120)).toBe(2500);
-    expect(beatsToMs(0.25, 120)).toBe(125);
+  it("拍数也能换回分数（给导入音符显示）", () => {
+    expect(beatsToFraction(5)).toEqual({ num: 5, den: 4 });
+    expect(beatsToFraction(5.5)).toEqual({ num: 11, den: 8 });
+    expect(beatsToFraction(5.25)).toEqual({ num: 21, den: 16 });
+    expect(beatsToFraction(4.75)).toEqual({ num: 19, den: 16 });
   });
 
-  it("毫秒也能换回拍数（给选中音符显示）", () => {
+  it("给了分母就沿用（5 拍写成 8 分音符 = 10/8）", () => {
+    expect(beatsToFraction(5, 8)).toEqual({ num: 10, den: 8 });
+  });
+
+  it("毫秒 → 拍数", () => {
     expect(msToBeats(2000, 150)).toBe(5);
     expect(msToBeats(125, 120)).toBe(0.25);
   });
@@ -81,18 +99,35 @@ describe("拍数 ↔ 毫秒", () => {
   });
 });
 
-describe("stepBeats（按分音加减）", () => {
-  it("分音 1/4 时每次 0.25 拍", () => {
-    expect(stepBeats(5, 1, 4)).toBe(5.25);
-    expect(stepBeats(5, -1, 4)).toBe(4.75);
+describe("speedOfNote / speedLabel", () => {
+  it("2000ms @150BPM = 5/4", () => {
+    const s = speedOfNote({ time: 1000, fly: 2000 }, events);
+    expect(s).toMatchObject({ num: 5, den: 4, beats: 5, ms: 2000 });
+    expect(speedLabel(s)).toBe("5/4");
   });
 
-  it("分音 1/3 时每次 1/3 拍", () => {
-    expect(stepBeats(5, 1, 3)).toBe(5.333);
+  it("按音符自带的 flyDen 还原分母", () => {
+    const s = speedOfNote({ time: 1000, fly: 2000, flyDen: 8 }, events);
+    expect(s).toMatchObject({ num: 10, den: 8 });
+    expect(speedLabel(s)).toBe("10/8");
   });
 
-  it("不会低于最小值、也不会超过最大值", () => {
-    expect(stepBeats(0.125, -1, 16)).toBe(0.125);
-    expect(stepBeats(64, 1, 1)).toBe(64);
+  it("BPM 取 hit 时刻生效的值", () => {
+    const evs = [
+      { time: 0, bpm: 150 },
+      { time: 500, bpm: 120 },
+    ];
+    const s = speedOfNote({ time: 1000, fly: 2500 }, evs);
+    expect(s.num).toBe(5);
+    expect(s.den).toBe(4);
+  });
+
+  it("没有 fly 时用 fallback", () => {
+    expect(speedOfNote({ time: 0 }, events, 2400).ms).toBe(2400);
+  });
+
+  it("formatNum 整数不带小数", () => {
+    expect(formatNum(5)).toBe("5");
+    expect(formatNum(5.25)).toBe("5.25");
   });
 });

@@ -20,12 +20,15 @@ function NoteGlyph({
   linked,
   targets,
   selected,
+  speed,
 }: {
   n: MNote;
   judgeY: number;
   linked: Set<string>;
   targets: Set<string>;
   selected: string[];
+  /** 「显示分音」时的球速标签，如 5/4 */
+  speed?: string;
 }) {
   const ox = sideX(n.side);
   const x = (n.top ? topLaneX(n.side, n.lane) : mainLaneX(n.side, n.lane)) - ox;
@@ -57,6 +60,7 @@ function NoteGlyph({
         <span className="long__body" />
         <span className="long__head" />
         <span className="long__cap" />
+        {speed && <span className="long__speed">{speed}</span>}
       </div>
     );
   }
@@ -137,7 +141,9 @@ function NoteGlyph({
           {segs}
           {arrows}
           {/* slide 的头：和普通音符一样挂在 hit 时间上 */}
-          <span className={`note note--${n.side}`} data-id={n.id} style={{ left: x, top: y }} />
+          <span className={`note note--${n.side}`} data-id={n.id} style={{ left: x, top: y }}>
+            {speed && <span className="note__speed">{speed}</span>}
+          </span>
           <span
             className={`slide__cap slide__cap--${n.side}`}
             style={{
@@ -151,7 +157,11 @@ function NoteGlyph({
     }
   }
 
-  return <span className={cls} data-id={n.id} style={{ left: x, top: y }} />;
+  return (
+    <span className={cls} data-id={n.id} style={{ left: x, top: y }}>
+      {speed && <span className="note__speed">{speed}</span>}
+    </span>
+  );
 }
 
 export default function SideTrack({
@@ -164,6 +174,7 @@ export default function SideTrack({
   linked,
   targets,
   selected,
+  speeds,
 }: {
   side: Side;
   judgeY: number;
@@ -174,6 +185,8 @@ export default function SideTrack({
   linked: Set<string>;
   targets: Set<string>;
   selected: string[];
+  /** 「显示分音」：id → 球速标签 */
+  speeds: Map<string, string> | null;
 }) {
   const cells: { k: "top" | "lane" | "gap"; i?: number }[] =
     side === "red"
@@ -263,7 +276,15 @@ export default function SideTrack({
             />
           ))}
           {mine.map((n) => (
-            <NoteGlyph key={n.id} n={n} judgeY={y0} linked={linked} targets={targets} selected={selected} />
+            <NoteGlyph
+              key={n.id}
+              n={n}
+              judgeY={y0}
+              linked={linked}
+              targets={targets}
+              selected={selected}
+              speed={speeds?.get(n.id)}
+            />
           ))}
         </div>
       </div>
