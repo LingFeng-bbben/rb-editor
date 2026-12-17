@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 19 文件 / 172 用例）
+pnpm test        # vitest，单元测试（当前 19 文件 / 173 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -60,6 +60,8 @@ PLAN.md                  功能清单与测试覆盖
    （规则集中在 `src/placement.ts`，不要在组件里另写一套）。
    **上排（TOP）音符不能随机**：随机开启时点到上排也按固定轨创建（`voFlag=0`），
    选中音符 / 重新随机也会清掉上排的 `random`。
+   **随机音符放置时先落在鼠标点击的轨道**（不要再用 `pickFreeLane` 自动选轨），只有点「重新随机」
+   才用 `assignRandomLanes` 按空闲轨道重排；随机音符在「显示」里可用绿色虚线开关控制是否画圆环。
    **chain 成员必须同轨**：随机音符可以入链（自动收拢到同一轨，导出仍是 0xFFFF），
    非随机音符跨轨不合法（`src/chainPlan.ts`）。
 5. **客户端是判据**：编辑器渲染/导出的正确性以 REFLEX BEAT plus 客户端实机表现为准，

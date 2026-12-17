@@ -47,6 +47,7 @@ function NoteGlyph({
   targets,
   selected,
   speed,
+  showRandom,
 }: {
   n: MNote;
   judgeY: number;
@@ -55,6 +56,8 @@ function NoteGlyph({
   selected: string[];
   /** 「显示分音」时的球速标签，如 5/4 */
   speed?: string;
+  /** 用绿色虚线圆环表示随机音符 */
+  showRandom: boolean;
 }) {
   const ox = sideX(n.side);
   const x = (n.top ? topLaneX(n.side, n.lane) : mainLaneX(n.side, n.lane)) - ox;
@@ -85,7 +88,7 @@ function NoteGlyph({
       >
         <span className="long__body" />
         <span className="long__head">
-          {n.random && <span className="random-ring" />}
+          {showRandom && n.random && <span className="random-ring" />}
         </span>
         <span className="long__cap" />
         {speed && <span className="long__speed">{speed}</span>}
@@ -169,8 +172,8 @@ function NoteGlyph({
           {segs}
           {arrows}
           {/* slide 的头：和普通音符一样挂在 hit 时间上 */}
-          <span className={`note note--${n.side}`} data-id={n.id} style={{ left: x, top: y }}>
-            {n.random && <span className="random-ring" />}
+          <span className={cls} data-id={n.id} style={{ left: x, top: y }}>
+            {showRandom && n.random && <span className="random-ring" />}
             {speed && <span className="note__speed">{speed}</span>}
           </span>
           <span
@@ -188,7 +191,7 @@ function NoteGlyph({
 
   return (
     <span className={cls} data-id={n.id} style={{ left: x, top: y }}>
-      {n.random && <span className="random-ring" />}
+      {showRandom && n.random && <span className="random-ring" />}
       {speed && <span className="note__speed">{speed}</span>}
     </span>
   );
@@ -207,6 +210,7 @@ export default function SideTrack({
   speeds,
   soundOn,
   onToggleSound,
+  showRandom,
 }: {
   side: Side;
   judgeY: number;
@@ -222,6 +226,8 @@ export default function SideTrack({
   /** 本侧判定线打击音是否开启 */
   soundOn: boolean;
   onToggleSound: () => void;
+  /** 用绿色虚线圆环表示随机音符 */
+  showRandom: boolean;
 }) {
   const cells: { k: "top" | "lane" | "gap"; i?: number }[] =
     side === "red"
@@ -331,6 +337,7 @@ export default function SideTrack({
               targets={targets}
               selected={selected}
               speed={speeds?.get(n.id)}
+              showRandom={showRandom}
             />
           ))}
         </div>

@@ -127,6 +127,8 @@ function Toolbar({
   selectedSpeed,
   showSpeed,
   onShowSpeed,
+  showRandom,
+  onShowRandom,
   zoom,
   onZoom,
   showGrid,
@@ -152,6 +154,9 @@ function Toolbar({
   } | null;
   showSpeed: boolean;
   onShowSpeed: (v: boolean) => void;
+  /** 用绿色虚线圆环表示随机音符 */
+  showRandom: boolean;
+  onShowRandom: (v: boolean) => void;
   zoom: number;
   onZoom: (dir: number) => void;
   showGrid: boolean;
@@ -229,8 +234,9 @@ function Toolbar({
 
       <section className="tb__section">
         <h3 className="tb__title" title={speedTip}>
-          下落 / 入场
+          下落
         </h3>
+        <div className="tb__sub">下落速度</div>
         <div
           className="speed"
           title="分子 / 分音（分母 3、4、6、8、16）；分子 = 当前分音下的个数"
@@ -269,7 +275,7 @@ function Toolbar({
           onClick={() => onPlace({ vo: !place.vo })}
           title="勾选 = 直着下落（voFlag 0，心形，固定轨）；不勾选 = 普通入场（voFlag 2，圆，可随机）"
         >
-          <Check on={!place.vo} label="直着下落（voFlag = 0）" />
+          <Check on={!place.vo} label="直着下落（VO）" />
         </div>
       </section>
 
@@ -282,9 +288,15 @@ function Toolbar({
         </div>
         <div
           onClick={() => onShowSpeed(!showSpeed)}
-          title="在音符中间显示球速（当前分音下的分子）"
+          title="在音符中间显示下落速度（当前分音下的分子）"
         >
-          <Check on={showSpeed} label="显示分音" />
+          <Check on={showSpeed} label="显示下落速度" />
+        </div>
+        <div
+          onClick={() => onShowRandom(!showRandom)}
+          title="用绿色虚线圆环标记随机轨道的音符"
+        >
+          <Check on={showRandom} label="用绿色虚线表示随机音符" />
         </div>
       </section>
 

@@ -29,7 +29,6 @@ import { chainCandidates } from "../chainSelect";
 import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
 import { fractionToMs, randomEnabled } from "../placement";
-import { pickFreeLane } from "../rb/random";
 import SideTrack from "./SideTrack";
 
 export interface PlayfieldHandle {
@@ -115,6 +114,8 @@ const Playfield = forwardRef<
   /** 各侧判定线打击音开关（标题栏上的静音按钮） */
   hitSound: { red: boolean; blue: boolean };
   onToggleHitSound: (side: Side) => void;
+  /** 用绿色虚线圆环表示随机音符 */
+  showRandom: boolean;
   selected: string[];
   onSelect: (id: string, additive: boolean) => void;
   onSelectMany: (ids: string[], additive: boolean) => void;
@@ -162,6 +163,7 @@ const Playfield = forwardRef<
   speedLabels,
   hitSound,
   onToggleHitSound,
+  showRandom,
   selected,
   onSelect,
   onSelectMany,
@@ -596,8 +598,8 @@ const Playfield = forwardRef<
       const isTop = hit.kind === "top";
       // 直着下落（voFlag 0）和上排音符必须是固定轨道，只有主轨的普通入场（voFlag 2）才能随机
       const isRandom = randomEnabled(place, isTop);
-      // 轨道：随机时挑空旷的一列，否则用点击位置
-      const lane = isRandom ? pickFreeLane(notes, hit.side, t) : hit.lane;
+      // 随机音符也先落在鼠标点的轨道上，等「重新随机」才重新分配
+      const lane = hit.lane;
       onAddNote({
         id: newId,
         side: hit.side,
@@ -874,8 +876,8 @@ const Playfield = forwardRef<
           <span className="wavecol__label">AUDIO</span>
         </div>
 
-        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.red} onToggleSound={() => onToggleHitSound("red")} />
-        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.blue} onToggleSound={() => onToggleHitSound("blue")} />
+        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.red} onToggleSound={() => onToggleHitSound("red")} showRandom={showRandom} />
+        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.blue} onToggleSound={() => onToggleHitSound("blue")} showRandom={showRandom} />
 
         <div className="bpm-layer scroll-y">
           {bpmLines.map((b) => (

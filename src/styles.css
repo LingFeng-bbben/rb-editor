@@ -30,6 +30,16 @@ body {
   font-family: "Inter", "Segoe UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 文本框内仍允许选择文本 */
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button {
@@ -451,6 +461,13 @@ button {
   height: 1px;
   margin: 10px 0 9px;
   background: var(--line-soft);
+}
+
+.tb__sub {
+  margin: 0 0 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: #66758b;
 }
 
 .tb__foot {
@@ -1077,7 +1094,7 @@ button {
 
 /* 双压（sim）金色光环常亮：去掉 simPulse 动画 */
 
-/* 随机轨道音符：绿色虚线圆环 + 黑色描边，常亮不闪烁 */
+/* 随机轨道音符：细、半透明的绿色虚线圆环 + 淡黑描边（常亮） */
 .random-ring {
   position: absolute;
   left: 50%;
@@ -1087,9 +1104,9 @@ button {
   margin: -23px 0 0 -23px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 2px dashed #46ff72;
-  /* 黑色描边：环的内外各一圈黑边，保证在浅色贴图上也能看清 */
-  box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
+  border: 1.5px dashed rgba(70, 255, 114, 0.42);
+  /* 黑色描边也调淡，避免太显眼 */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.32), inset 0 0 0 1px rgba(0, 0, 0, 0.32);
   pointer-events: none;
   z-index: 4;
 }

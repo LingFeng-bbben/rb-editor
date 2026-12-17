@@ -40,6 +40,14 @@ describe("markSim", () => {
     const notes = [note({ id: "a", time: 1000 }), note({ id: "b", time: 2000 })];
     expect(markSim(notes)).toBe(notes);
   });
+
+  it("slide 的头和同侧同帧的音符也算双压", () => {
+    const notes = [
+      note({ id: "s", kind: "slide", time: 1000 }),
+      note({ id: "n", time: 1000 }),
+    ];
+    expect(markSim(notes).map((n) => n.sim)).toEqual([true, true]);
+  });
 });
 
 function rbNote(over: Partial<RbNote>): RbNote {

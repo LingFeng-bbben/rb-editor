@@ -82,9 +82,13 @@ export default function App() {
     vo: false,
     random: false,
   });
-  // 在音符球中间显示球速（5/4 这种）
+  // 在音符球中间显示下落速度（当前分音下的分子）
   const [showSpeed, setShowSpeed] = useState(
     () => localStorage.getItem("rb-editor.showSpeed") === "1",
+  );
+  // 用绿色虚线圆环表示随机音符
+  const [showRandom, setShowRandom] = useState(
+    () => localStorage.getItem("rb-editor.showRandom") !== "0",
   );
 
   const [chains, setChains] = useState<string[][]>([]);
@@ -1085,7 +1089,7 @@ export default function App() {
     }
   }, [zoom]);
 
-  // 「显示分音」开关持久化
+  // 「显示下落速度」开关持久化
   useEffect(() => {
     try {
       localStorage.setItem("rb-editor.showSpeed", showSpeed ? "1" : "0");
@@ -1093,6 +1097,15 @@ export default function App() {
       /* 隐私模式忽略 */
     }
   }, [showSpeed]);
+
+  // 「用绿色虚线表示随机音符」开关持久化
+  useEffect(() => {
+    try {
+      localStorage.setItem("rb-editor.showRandom", showRandom ? "1" : "0");
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }, [showRandom]);
 
   // 倍速变化：播放中重新起播，让 playbackRate 生效
   useEffect(() => {
@@ -1166,7 +1179,7 @@ export default function App() {
     return { ...first, mixed, count: speeds.length };
   }, [selected, notes, bpmEvents, place.den]);
 
-  // 「显示分音」：每颗音符中间的球速标签（只显示当前分音下的分子）
+  // 「显示下落速度」：每颗音符中间的球速标签（只显示当前分音下的分子）
   const speedLabels = useMemo(() => {
     if (!showSpeed) return null;
     const map = new Map<string, string>();
@@ -1251,6 +1264,8 @@ export default function App() {
           selectedSpeed={selectedSpeed}
           showSpeed={showSpeed}
           onShowSpeed={setShowSpeed}
+          showRandom={showRandom}
+          onShowRandom={setShowRandom}
           zoom={zoom}
           onZoom={zoomStep}
           showGrid={showGrid}
@@ -1301,6 +1316,7 @@ export default function App() {
           speedLabels={speedLabels}
           hitSound={hitSound}
           onToggleHitSound={toggleHitSound}
+          showRandom={showRandom}
         />
       </div>
 
