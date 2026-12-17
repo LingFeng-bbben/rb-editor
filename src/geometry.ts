@@ -27,16 +27,16 @@ export function sideX(side: Side) {
   return side === "red" ? PAD + RULER_W : PAD + RULER_W + SIDE_W + GUTTER_W;
 }
 
-/** 主轨道 0–6：6 在最外，0 在最内（贴着中间的地带） */
+/** 主轨道 0–6：0 在最左，6 在最右 */
 export function mainLaneX(side: Side, lane: number) {
   const base = side === "red" ? sideX(side) + TOP_LANE_W * 3 + TOP_GAP : sideX(side);
-  return base + (6 - lane) * MAIN_LANE_W + MAIN_LANE_W / 2;
+  return base + lane * MAIN_LANE_W + MAIN_LANE_W / 2;
 }
 
-/** 上排 0–2：2 在最外，0 在最内 */
+/** 上排 0–2：0 在最左，2 在最右 */
 export function topLaneX(side: Side, idx: number) {
   const base = side === "red" ? sideX(side) : sideX(side) + MAIN_LANE_W * 7 + TOP_GAP;
-  return base + (2 - idx) * TOP_LANE_W + TOP_LANE_W / 2;
+  return base + idx * TOP_LANE_W + TOP_LANE_W / 2;
 }
 
 /** 手动缩放：1 = 100%，滚轮/按钮改这里 */

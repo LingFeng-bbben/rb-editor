@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteVisible } from "./notes";
+import { hitEvents, noteVisible } from "./notes";
 import type { MNote } from "./project";
 
 function note(over: Partial<MNote>): MNote {
@@ -65,5 +65,28 @@ describe("noteVisible", () => {
       ],
     });
     expect(noteVisible(slide, range)).toBe(false);
+  });
+});
+
+describe("hitEvents", () => {
+  it("每颗音符一次、slide 每个节点各一次，带侧并按时间排序", () => {
+    const slide = note({
+      id: "s",
+      side: "blue",
+      kind: "slide",
+      time: 1000,
+      slidePath: [
+        { lane: 0, time: 1000 },
+        { lane: 1, time: 1500 },
+        { lane: 2, time: 1700 },
+      ],
+    });
+    const n = note({ id: "r", side: "red", time: 1200 });
+    expect(hitEvents([slide, n])).toEqual([
+      { time: 1000, side: "blue" },
+      { time: 1200, side: "red" },
+      { time: 1500, side: "blue" },
+      { time: 1700, side: "blue" },
+    ]);
   });
 });

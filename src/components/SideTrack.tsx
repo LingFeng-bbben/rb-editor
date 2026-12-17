@@ -14,6 +14,32 @@ import {
 } from "../geometry";
 
 
+function SpeakerIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg
+      width="11"
+      height="11"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none" />
+      {muted ? (
+        <path d="M16.5 9.5l5 5M21.5 9.5l-5 5" />
+      ) : (
+        <>
+          <path d="M16.5 9a4.5 4.5 0 0 1 0 6" />
+          <path d="M19 6.5a8 8 0 0 1 0 11" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 function NoteGlyph({
   n,
   judgeY,
@@ -179,6 +205,8 @@ export default function SideTrack({
   targets,
   selected,
   speeds,
+  soundOn,
+  onToggleSound,
 }: {
   side: Side;
   judgeY: number;
@@ -191,22 +219,25 @@ export default function SideTrack({
   selected: string[];
   /** 「显示分音」：id → 球速标签 */
   speeds: Map<string, string> | null;
+  /** 本侧判定线打击音是否开启 */
+  soundOn: boolean;
+  onToggleSound: () => void;
 }) {
   const cells: { k: "top" | "lane" | "gap"; i?: number }[] =
     side === "red"
       ? [
-          { k: "top", i: 2 },
-          { k: "top", i: 1 },
           { k: "top", i: 0 },
+          { k: "top", i: 1 },
+          { k: "top", i: 2 },
           { k: "gap" },
-          ...[6, 5, 4, 3, 2, 1, 0].map((i) => ({ k: "lane" as const, i })),
+          ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ k: "lane" as const, i })),
         ]
       : [
-          ...[6, 5, 4, 3, 2, 1, 0].map((i) => ({ k: "lane" as const, i })),
+          ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ k: "lane" as const, i })),
           { k: "gap" },
-          { k: "top", i: 2 },
-          { k: "top", i: 1 },
           { k: "top", i: 0 },
+          { k: "top", i: 1 },
+          { k: "top", i: 2 },
         ];
 
   // 池化：按整段区间判断可见，超长 hold 不会因为头在窗口外被裁掉
@@ -246,6 +277,18 @@ export default function SideTrack({
       <div className="side__head">
         <div className="side__title">
           <i /> {side === "red" ? "1P · 红" : "2P · 蓝"}
+          <button
+            className={`side__mute ${soundOn ? "" : "is-muted"}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSound();
+            }}
+            title={soundOn ? "静音本侧判定线打击音" : "恢复本侧判定线打击音"}
+            aria-label={soundOn ? "静音本侧判定线打击音" : "恢复本侧判定线打击音"}
+            aria-pressed={!soundOn}
+          >
+            <SpeakerIcon muted={!soundOn} />
+          </button>
         </div>
         <div className="side__lanes">
           {cells.map((c, idx) =>

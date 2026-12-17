@@ -23,3 +23,22 @@ export function noteEnd(n: MNote): number {
 export function noteVisible(n: MNote, range: TimeRange): boolean {
   return noteEnd(n) >= range.from && n.time <= range.to;
 }
+
+export interface HitEvent {
+  time: number;
+  side: MNote["side"];
+}
+
+/** 判定线打击音事件：每颗音符一次，slide 的每个节点（含末端）各一次，按时间排序 */
+export function hitEvents(notes: MNote[]): HitEvent[] {
+  const out: HitEvent[] = [];
+  for (const n of notes) {
+    out.push({ time: n.time, side: n.side });
+    if (n.slidePath) {
+      for (let k = 1; k < n.slidePath.length; k++) {
+        out.push({ time: n.slidePath[k].time, side: n.side });
+      }
+    }
+  }
+  return out.sort((a, b) => a.time - b.time);
+}

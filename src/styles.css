@@ -650,6 +650,37 @@ button {
   background: var(--blue);
 }
 
+.side__mute {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid #2b3850;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #9fb0c7;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.side__mute:hover {
+  border-color: #3d5c86;
+  color: #e6f2ff;
+}
+
+.side__mute.is-muted {
+  border-color: rgba(255, 120, 100, 0.55);
+  background: rgba(255, 120, 100, 0.12);
+  color: #ff9b86;
+}
+
+.side__mute svg {
+  display: block;
+}
+
 .side__lanes {
   display: flex;
   align-items: stretch;
@@ -1046,7 +1077,7 @@ button {
 
 /* 双压（sim）金色光环常亮：去掉 simPulse 动画 */
 
-/* 随机轨道音符：绿色虚线圆环 + 黑色描边，闪烁的是圆环而不是整颗音符 */
+/* 随机轨道音符：绿色虚线圆环 + 黑色描边，常亮不闪烁 */
 .random-ring {
   position: absolute;
   left: 50%;
@@ -1061,7 +1092,6 @@ button {
   box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
   pointer-events: none;
   z-index: 4;
-  animation: randomRingPulse 1.15s ease-in-out infinite;
 }
 
 /* 长按的球在头部（head 贴图里 puck 圆心约在 34% 高度） */
@@ -1070,24 +1100,6 @@ button {
   width: 44px;
   height: 44px;
   margin: -22px 0 0 -22px;
-}
-
-.note--random:nth-child(2n) .random-ring {
-  animation-delay: -0.28s;
-}
-
-.note--random:nth-child(3n) .random-ring {
-  animation-delay: -0.56s;
-}
-
-@keyframes randomRingPulse {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  50% {
-    opacity: 1;
-  }
 }
 
 .note--linked::after {

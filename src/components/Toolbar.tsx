@@ -131,8 +131,6 @@ function Toolbar({
   onZoom,
   showGrid,
   onShowGrid,
-  hitSound,
-  onHitSound,
 }: {
   quant: number;
   onQuant: (q: number) => void;
@@ -158,8 +156,6 @@ function Toolbar({
   onZoom: (dir: number) => void;
   showGrid: boolean;
   onShowGrid: (v: boolean) => void;
-  hitSound: boolean;
-  onHitSound: (v: boolean) => void;
 }) {
   const mixed = selectedSpeed?.mixed ?? false;
   // 分子按当前分音换算（选中音符 = 它们各自的值；没选中 = 面板设置）
@@ -283,9 +279,6 @@ function Toolbar({
         </h3>
         <div onClick={() => onShowGrid(!showGrid)} title="显示小节线与量化细分线">
           <Check on={showGrid} label="小节线 / 量化线" />
-        </div>
-        <div onClick={() => onHitSound(!hitSound)} title="播放时在判定线播放打击音">
-          <Check on={hitSound} label="判定线打击音" />
         </div>
         <div
           onClick={() => onShowSpeed(!showSpeed)}

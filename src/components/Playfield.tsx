@@ -112,6 +112,9 @@ const Playfield = forwardRef<
   place: { num: number; den: number; vo: boolean; random: boolean };
   /** 「显示分音」：id → 球速标签（5/4） */
   speedLabels: Map<string, string> | null;
+  /** 各侧判定线打击音开关（标题栏上的静音按钮） */
+  hitSound: { red: boolean; blue: boolean };
+  onToggleHitSound: (side: Side) => void;
   selected: string[];
   onSelect: (id: string, additive: boolean) => void;
   onSelectMany: (ids: string[], additive: boolean) => void;
@@ -157,6 +160,8 @@ const Playfield = forwardRef<
   nearestBpm,
   place,
   speedLabels,
+  hitSound,
+  onToggleHitSound,
   selected,
   onSelect,
   onSelectMany,
@@ -440,10 +445,10 @@ const Playfield = forwardRef<
       const topBase = side === "red" ? x0 : x0 + MAIN_LANE_W * 7 + TOP_GAP;
       const mainBase = side === "red" ? x0 + TOP_LANE_W * 3 + TOP_GAP : x0;
       if (x >= topBase && x < topBase + TOP_LANE_W * 3) {
-        return { side, kind: "top", lane: 2 - Math.floor((x - topBase) / TOP_LANE_W), y };
+        return { side, kind: "top", lane: Math.floor((x - topBase) / TOP_LANE_W), y };
       }
       if (x >= mainBase && x < mainBase + MAIN_LANE_W * 7) {
-        return { side, kind: "main", lane: 6 - Math.floor((x - mainBase) / MAIN_LANE_W), y };
+        return { side, kind: "main", lane: Math.floor((x - mainBase) / MAIN_LANE_W), y };
       }
     }
     return null;
@@ -869,8 +874,8 @@ const Playfield = forwardRef<
           <span className="wavecol__label">AUDIO</span>
         </div>
 
-        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} />
-        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} />
+        <SideTrack side="red" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.red} onToggleSound={() => onToggleHitSound("red")} />
+        <SideTrack side="blue" judgeY={judgeY} height={h} notes={notes} chains={chains} range={win} linked={linkedIds} targets={targetIds} selected={selected} speeds={speedLabels} soundOn={hitSound.blue} onToggleSound={() => onToggleHitSound("blue")} />
 
         <div className="bpm-layer scroll-y">
           {bpmLines.map((b) => (

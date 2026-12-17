@@ -14,7 +14,8 @@ import {
 import { bpmAt } from "./snap";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
 import { CoverDialog, ExportDialog, SongInfoDialog } from "./components/Dialogs";
-import { pxPerMs, setZoom } from "./geometry";
+import { pxPerMs, setZoom, type Side } from "./geometry";
+import { hitEvents } from "./notes";
 import { loadRbPackage, type RbPackage } from "./rb/package";
 import { buildWaveform, type Waveform } from "./waveform";
 import type { BandAnalysis } from "./spectrum";
@@ -106,7 +107,8 @@ export default function App() {
   });
   const delayRef = useRef(delay);
   delayRef.current = delay;
-  const [hitSound, setHitSound] = useState(true);
+  // 各侧判定线打击音（1P / 2P 标题栏上的静音按钮）
+  const [hitSound, setHitSound] = useState<Record<Side, boolean>>({ red: true, blue: true });
   // 播放倍速（0.5x / 1x）
   const [rate, setRate] = useState(1);
   const rateRef = useRef(rate);
@@ -119,10 +121,14 @@ export default function App() {
   useEffect(() => {
     hitSoundRef.current = hitSound;
     const ctx = ctxRef.current;
-    if (!hitSound) stopScheduler();
+    const anyOn = hitSound.red || hitSound.blue;
+    if (!anyOn) stopScheduler();
     else if (ctx && playingRef.current)
       startScheduler(ctx, smoothRef.current.pos, ctx.currentTime + 0.02);
   }, [hitSound]);
+  const toggleHitSound = useCallback((side: Side) => {
+    setHitSound((prev) => ({ ...prev, [side]: !prev[side] }));
+  }, []);
   const [bpmEvents, setBpmEvents] = useState<{ time: number; bpm: number }[]>([
     { time: 0, bpm: 150 },
   ]);
@@ -279,7 +285,7 @@ export default function App() {
   const resyncTimerRef = useRef(0);
   const notesRef = useRef<MNote[]>([]);
   const clickBufRef = useRef<AudioBuffer | null>(null);
-  const hitSoundRef = useRef(true);
+  const hitSoundRef = useRef<Record<Side, boolean>>({ red: true, blue: true });
   // 用 performance.now 的高精度时钟做滚动，DSP 时间只用来校准
   const smoothRef = useRef({ perf: 0, pos: 0 });
   const lastSyncRef = useRef(0);
@@ -393,7 +399,7 @@ export default function App() {
     offset: number;
     next: number;
     timer: number;
-    order: number[];
+    order: { time: number; side: Side }[];
     voices: Set<AudioBufferSourceNode>;
   } | null>(null);
 
@@ -415,17 +421,9 @@ export default function App() {
 
   const startScheduler = (ctx: AudioContext, offsetMs: number, startedAt: number) => {
     stopScheduler();
-    // 正解音事件：每个音符一次，slide 的每个节点（含末端）各一次
-    const times: number[] = [];
-    for (const n of notesRef.current) {
-      times.push(n.time);
-      if (n.slidePath) {
-        for (let k = 1; k < n.slidePath.length; k++) times.push(n.slidePath[k].time);
-      }
-    }
-    times.sort((a, b) => a - b);
-    const order = times;
-    let i = order.findIndex((t) => t >= offsetMs);
+    // 正解音事件：每个音符一次（带侧），slide 的每个节点（含末端）各一次
+    const order = hitEvents(notesRef.current);
+    let i = order.findIndex((ev) => ev.time >= offsetMs);
     if (i < 0) i = order.length;
     const s = {
       started: startedAt,
@@ -444,10 +442,11 @@ export default function App() {
       const now = ctx.currentTime;
       const buf = ensureClick(ctx);
       while (s.next < s.order.length) {
-        const t = s.order[s.next];
+        const ev = s.order[s.next];
+        const t = ev.time;
         const when = s.started + (t - s.offset) / 1000 / rateRef.current;
         if (when > now + AHEAD) break;
-        if (when >= now - LATE) {
+        if (when >= now - LATE && hitSoundRef.current[ev.side]) {
           const src = ctx.createBufferSource();
           src.buffer = buf;
           src.connect(ctx.destination);
@@ -503,7 +502,8 @@ export default function App() {
     srcRef.current = src;
     startAtRef.current = started;
     smoothRef.current = { perf: performance.now(), pos: offsetRef.current };
-    if (hitSoundRef.current) startScheduler(ctx, offsetRef.current, started);
+    if (hitSoundRef.current.red || hitSoundRef.current.blue)
+      startScheduler(ctx, offsetRef.current, started);
     lastSyncRef.current = performance.now();
     playingRef.current = true;
     setPlaying(true);
@@ -542,7 +542,8 @@ export default function App() {
     startAtRef.current = started;
     smoothRef.current = { perf: performance.now(), pos: offsetRef.current };
     lastSyncRef.current = performance.now();
-    if (hitSoundRef.current) startScheduler(ctx, offsetRef.current, started);
+    if (hitSoundRef.current.red || hitSoundRef.current.blue)
+      startScheduler(ctx, offsetRef.current, started);
     tick();
   }, [tick]);
 
@@ -1254,8 +1255,6 @@ export default function App() {
           onZoom={zoomStep}
           showGrid={showGrid}
           onShowGrid={setShowGrid}
-          hitSound={hitSound}
-          onHitSound={setHitSound}
         />
         <Playfield
           ref={playfieldRef}
@@ -1300,6 +1299,8 @@ export default function App() {
           nearestBpm={nearestBpm}
           place={placeView}
           speedLabels={speedLabels}
+          hitSound={hitSound}
+          onToggleHitSound={toggleHitSound}
         />
       </div>
 
