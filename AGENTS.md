@@ -96,6 +96,8 @@ PLAN.md                  功能清单与测试覆盖
   删头后下一个节点成为新头；右键普通音符照常删除；slide 创建强制固定轨道（不随机）。
 - 判定线打击音：1P / 2P 最多只开一侧（可以全关）；开启侧在该时间有 note 就播 own，没有而另一侧有则播 supplement；
   同一时间的双押 / 多押合并成一个事件（`src/hitSound.ts` 的 `hitSoundEvents`），不要按 note 数量叠音。
+- 音量：左侧「音量」音乐 / 打击音滑块控制 `musicGain` / `hitGain`（0–1），持久化到 `rb-editor.musicVol` / `rb-editor.hitVol`，
+  只是编辑器设置、不写进谱面；拖动滑块要实时作用到正在播放的音量增益节点。
 
 ## 提交与发布
 

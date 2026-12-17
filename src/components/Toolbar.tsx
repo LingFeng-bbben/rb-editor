@@ -133,6 +133,10 @@ function Toolbar({
   onZoom,
   showGrid,
   onShowGrid,
+  musicVol,
+  onMusicVol,
+  hitVol,
+  onHitVol,
 }: {
   quant: number;
   onQuant: (q: number) => void;
@@ -161,6 +165,11 @@ function Toolbar({
   onZoom: (dir: number) => void;
   showGrid: boolean;
   onShowGrid: (v: boolean) => void;
+  /** 音乐 / 打击音音量，0–1 */
+  musicVol: number;
+  onMusicVol: (v: number) => void;
+  hitVol: number;
+  onHitVol: (v: number) => void;
 }) {
   const mixed = selectedSpeed?.mixed ?? false;
   // 分子按当前分音换算（选中音符 = 它们各自的值；没选中 = 面板设置）
@@ -305,6 +314,36 @@ function Toolbar({
         >
           <Check on={showRandom} label="用绿色虚线表示随机音符" />
         </div>
+      </section>
+
+      <section className="tb__section">
+        <h3 className="tb__title" title="音乐 / 打击音音量（编辑器设置，不写进谱面）">
+          音量
+        </h3>
+        <label className="vol" title="音乐音量">
+          <span className="vol__label">音乐</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(musicVol * 100)}
+            onChange={(e) => onMusicVol(Number(e.target.value) / 100)}
+          />
+          <b className="vol__value">{Math.round(musicVol * 100)}%</b>
+        </label>
+        <label className="vol" title="判定线打击音音量">
+          <span className="vol__label">打击音</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(hitVol * 100)}
+            onChange={(e) => onHitVol(Number(e.target.value) / 100)}
+          />
+          <b className="vol__value">{Math.round(hitVol * 100)}%</b>
+        </label>
       </section>
 
       <footer className="tb__foot">

@@ -54,6 +54,12 @@ function initialDialog(): DialogKind {
   return DIALOG_KINDS.includes(v as DialogKind) ? (v as DialogKind) : null;
 }
 
+/** 音量存 localStorage：0–100 的整数，默认 100 */
+function storedVolume(key: string): number {
+  const v = Number(localStorage.getItem(key) ?? 100);
+  return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) / 100 : 1;
+}
+
 /** 客户端（REFLEX BEAT plus 移植版）播放时固定把音频起点后移 1500ms */
 const CLIENT_LEAD_MS = 1500;
 
@@ -118,6 +124,13 @@ export default function App() {
   delayRef.current = delay;
   // 各侧判定线打击音：1P / 2P 最多只开启一侧，也可以全关
   const [hitSound, setHitSound] = useState<Record<Side, boolean>>({ red: true, blue: false });
+  // 音乐 / 打击音音量（0–1，编辑器设置，不写进谱面）
+  const [musicVol, setMusicVol] = useState(() => storedVolume("rb-editor.musicVol"));
+  const [hitVol, setHitVol] = useState(() => storedVolume("rb-editor.hitVol"));
+  const musicVolRef = useRef(musicVol);
+  musicVolRef.current = musicVol;
+  const hitVolRef = useRef(hitVol);
+  hitVolRef.current = hitVol;
   // 播放倍速（0.5x / 1x）
   const [rate, setRate] = useState(1);
   const rateRef = useRef(rate);
@@ -295,6 +308,8 @@ export default function App() {
   const notesRef = useRef<MNote[]>([]);
   const clickBufRef = useRef<Record<SoundKind, AudioBuffer | null>>({ own: null, supplement: null });
   const hitSoundRef = useRef<Record<Side, boolean>>({ red: true, blue: false });
+  /** 音乐 / 打击音的音量增益节点（懒创建） */
+  const gainRef = useRef<{ music: GainNode; hit: GainNode } | null>(null);
   // 用 performance.now 的高精度时钟做滚动，DSP 时间只用来校准
   const smoothRef = useRef({ perf: 0, pos: 0 });
   const lastSyncRef = useRef(0);
@@ -330,6 +345,27 @@ export default function App() {
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
 
+  const ensureGains = (ctx: AudioContext) => {
+    if (gainRef.current) return gainRef.current;
+    const music = ctx.createGain();
+    const hit = ctx.createGain();
+    music.gain.value = musicVolRef.current;
+    hit.gain.value = hitVolRef.current;
+    music.connect(ctx.destination);
+    hit.connect(ctx.destination);
+    gainRef.current = { music, hit };
+    return gainRef.current;
+  };
+
+  // 音量变化实时作用到已经创建好的增益节点
+  useEffect(() => {
+    const g = gainRef.current;
+    if (!g) return;
+    const now = g.music.context.currentTime;
+    g.music.gain.setTargetAtTime(musicVol, now, 0.01);
+    g.hit.gain.setTargetAtTime(hitVol, now, 0.01);
+  }, [musicVol, hitVol]);
+
   /** 把音频字节解码成播放 buffer + 波形 + 频谱着色 */
   const spectrumWorkerRef = useRef<Worker | null>(null);
   const applyAudio = useCallback(async (bytes: Uint8Array | null) => {
@@ -341,6 +377,7 @@ export default function App() {
       return;
     }
     const ctx = (ctxRef.current ??= new AudioContext());
+    ensureGains(ctx);
     const data = bytes.slice().buffer;
     const buf = await ctx.decodeAudioData(data);
     bufferRef.current = buf;
@@ -465,7 +502,7 @@ export default function App() {
         if (when >= now - LATE) {
           const src = ctx.createBufferSource();
           src.buffer = ensureClick(ctx, ev.kind);
-          src.connect(ctx.destination);
+          src.connect(ensureGains(ctx).hit);
           src.start(Math.max(when, now));
           s.voices.add(src);
           src.onended = () => {
@@ -509,7 +546,7 @@ export default function App() {
     playStartRef.current = offsetRef.current;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(ctx.destination);
+    src.connect(ensureGains(ctx).music);
     const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS + delayRef.current) / 1000, buf.duration);
     // BGM 和正解音都按同一个 AudioContext 时间点排程，做到采样级对齐
     const started = ctx.currentTime + 0.02;
@@ -549,7 +586,7 @@ export default function App() {
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(ctx.destination);
+    src.connect(ensureGains(ctx).music);
     const offset = Math.min((offsetRef.current + CLIENT_LEAD_MS + delayRef.current) / 1000, buf.duration);
     const started = ctx.currentTime + 0.02;
     src.playbackRate.value = rateRef.current;
@@ -1119,6 +1156,16 @@ export default function App() {
     }
   }, [showRandom]);
 
+  // 音乐 / 打击音音量持久化
+  useEffect(() => {
+    try {
+      localStorage.setItem("rb-editor.musicVol", String(Math.round(musicVol * 100)));
+      localStorage.setItem("rb-editor.hitVol", String(Math.round(hitVol * 100)));
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }, [musicVol, hitVol]);
+
   // 倍速变化：播放中重新起播，让 playbackRate 生效
   useEffect(() => {
     if (!playingRef.current) return;
@@ -1282,6 +1329,10 @@ export default function App() {
           onZoom={zoomStep}
           showGrid={showGrid}
           onShowGrid={setShowGrid}
+          musicVol={musicVol}
+          onMusicVol={setMusicVol}
+          hitVol={hitVol}
+          onHitVol={setHitVol}
         />
         <Playfield
           ref={playfieldRef}

@@ -463,6 +463,36 @@ button {
   pointer-events: none;
 }
 
+.vol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: #8f9fb6;
+}
+
+.vol__label {
+  flex: none;
+  width: 34px;
+}
+
+.vol input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: #3fa9ff;
+  cursor: pointer;
+}
+
+.vol__value {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  font-weight: 500;
+  color: #b8c9df;
+  font-variant-numeric: tabular-nums;
+}
+
 .tb__sub {
   margin: 0 0 6px;
   font-size: 9.5px;
