@@ -9,12 +9,12 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（20 文件 / 192 用例）
+pnpm test       # vitest（21 文件 / 196 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
 
-开发时可以用 `?rb=/samples/xxx.rb` 直接加载 `public/samples` 里的谱面；`?dialog=song|cover|export`
+开发时可以用 `?rb=/samples/xxx.rb` 直接加载 `public/samples` 里的谱面；`?dialog=song|cover|export|new`
 可以直接打开对应弹窗。
 
 ## 功能
@@ -29,11 +29,13 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
   「显示」里的 **TOP 0123 TOP 456 TOP** 选项可把每侧轨道排列切换成 `TOP 0 1 2 3 TOP 4 5 6 TOP`（默认关闭，刷新后保持）。
   随机音符放置时先落在鼠标点击的轨道上，点「重新随机」后才重新分配；1P / 2P 共用同一个随机种子，
   同一时间下的随机结果保持一致。
+- **新建谱面向导**：选择任意音频文件 → 设置 AB 预览段（循环试听、拖动滑块、将当前播放时间设为开始点 / 结束点）→ 选择封面 → 填写歌曲信息（可上一步 / 下一步）；完成后用 WebCodecs 将 BGM 与 `pre` 重编码为 AAC-LC / 44.1kHz / 立体声 / 128kbps，浏览器不支持时自动回退到 ffmpeg.wasm。
+- **编辑菜单**：歌曲信息、设置封面、导入音乐、设置预览时段；向导结束后仍可单独重新导入音乐或重设 AB 预览段。
 - **播放**：客户端固定 +1500ms 起播、判定线打击音（1P / 2P 只能开启一侧或全关；播放开启侧的音 + 另一侧空位的补音，同时间双押 / 多押合并成一次）、倍速、谱面延迟、音乐 / 打击音音量、波形与频谱着色；暂停会回到本次起播位置。
 - **歌曲信息**：三栏布局；曲名 / 曲名读音 / 曲名罗马字、作者三件套各自成列；最低 / 最高 BPM 由谱面自动推导且只读；三个难度直接输入任意数字（1–15 是快捷下拉建议）；读取 `info` 时读到多少算多少，不再限制范围；Basic 绿、Medium 黄、Hard 红。
-- **工程**：`.rbproj`（谱面 + info + 音频 + 封面 + 原包图片条目），保存后可继续导出 `.rb`。
-- **导出**：重新生成 `info` / `note_*` / `artwork*`，`bgm` 缺失时用解码后的音频重新加密，
-  其余条目（`pre`、`title_*`、`artist_*`）原样复制；封面自动裁成 512 / 1024 两张 PNG。
+- **工程**：`.rbproj`（谱面 + info + 音频 + 封面 + 原包图片条目 + AB 预览范围 / `pre`），保存后可继续导出 `.rb`。
+- **导出**：重新生成 `info` / `note_*` / `artwork*`，没有原包条目时写入重新编码的 `bgm` / `pre`，
+  其余条目（`title_*`、`artist_*`）原样复制；封面自动裁成 512 / 1024 两张 PNG。
 
 ## 目录
 
@@ -82,9 +84,9 @@ pnpm dlx wrangler pages project create rb-editor --production-branch master
 
 ## 还没做（按约定不做）
 
-- 背景音乐重新编码（导出直接复用原包 `bgm`，或用工程里解码后的音频重新加密）。
-- 预览片段 `pre` 生成（需要 AAC 编码；工程会原样保留原包的 `pre`）。
 - 自定义加密 key（客户端只认官方两把 key，导出沿用导入时识别到的那把）。
+- 新建谱面时不会自动生成 `title_*` / `artist_*` 图片条目；原包没有这些条目时导出会给出 warn。
+- 浏览器不支持 WebCodecs AAC 编码时需要联网加载 ffmpeg.wasm 兜底。
 
 ## 约定
 

@@ -5,7 +5,7 @@ import { emptyChart, type ChartData, type Difficulty } from "../project";
 describe("工程文件版本迁移", () => {
   it("空数据也能补成完整结构", () => {
     const p = migrateProject({});
-    expect(p.version).toBe(2);
+    expect(p.version).toBe(3);
     expect(Object.keys(p.charts).sort()).toEqual(["Basic", "Hard", "Medium"]);
     expect(p.charts.Hard.bpmEvents).toEqual([{ time: 0, bpm: 150 }]);
     expect(p.charts.Hard.flyTime).toBe(2400);
@@ -40,11 +40,19 @@ describe("工程文件版本迁移", () => {
           flyTime: 3000,
         },
       },
+      preview: { start: 12, end: 22 },
     });
     expect(p.charts.Basic.version).toBe(13);
     expect(p.charts.Basic.flyTime).toBe(3000);
     expect(p.charts.Basic.links).toHaveLength(1);
     expect(p.meta.info.title).toBe("T");
+    expect(p.preview).toEqual({ start: 12, end: 22 });
+  });
+
+  it("旧工程没有预览数据时补 null，非法范围也丢弃", () => {
+    expect(migrateProject({}).preview).toBeNull();
+    expect(migrateProject({ preview: { start: 10, end: 5 } }).preview).toBeNull();
+    expect(migrateProject({ preview: { start: -1, end: 5 } }).preview).toBeNull();
   });
 });
 
@@ -65,6 +73,8 @@ describe("工程文件打包 / 读取", () => {
       "bgm.m4a",
       base,
       "K2",
+      new Uint8Array([6, 6, 6]),
+      { start: 3, end: 8 },
     );
     const out = loadProjectFile(bytes);
     expect(out.meta.info.id).toBe(100000101);
@@ -72,6 +82,8 @@ describe("工程文件打包 / 读取", () => {
     expect(out.audio).toEqual(new Uint8Array([7, 7]));
     expect(out.audioName).toBe("bgm.m4a");
     expect(out.keyName).toBe("K2");
+    expect(out.pre).toEqual(new Uint8Array([6, 6, 6]));
+    expect(out.preview).toEqual({ start: 3, end: 8 });
     expect(out.base.pre).toEqual(new Uint8Array([1, 2, 3]));
     expect(out.base.title_b).toEqual(new Uint8Array([4, 5]));
     expect(out.charts.Hard.notes[0].lane).toBe(2);

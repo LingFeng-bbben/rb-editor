@@ -12,10 +12,12 @@ describe("exportPackage", () => {
   async function build(
     charts: Record<Difficulty, ChartData>,
     raw: Record<string, Uint8Array> = { pre: new Uint8Array([1, 2]) },
+    pre: Uint8Array | null = null,
   ) {
     const bytes = await exportPackage({
       raw,
       audio: new Uint8Array([9, 9, 9]),
+      pre,
       meta: { info: { id: 100000101, title: "T" }, cover: null, coverUrl: null },
       charts,
       key: K1,
@@ -69,5 +71,12 @@ describe("exportPackage", () => {
     for (const d of ["Basic", "Medium", "Hard"] as Difficulty[]) charts[d] = emptyChart();
     const files = await build(charts, { bgm: new Uint8Array([7, 7, 7]) });
     expect(files.bgm).toEqual(new Uint8Array([7, 7, 7]));
+  });
+
+  it("重新编码的 pre 优先于原包 pre", async () => {
+    const charts = {} as Record<Difficulty, ChartData>;
+    for (const d of ["Basic", "Medium", "Hard"] as Difficulty[]) charts[d] = emptyChart();
+    const files = await build(charts, { pre: new Uint8Array([1, 2]) }, new Uint8Array([6, 6]));
+    expect(decryptEntry(files.pre, K1)).toEqual(new Uint8Array([6, 6]));
   });
 });

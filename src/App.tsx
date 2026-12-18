@@ -13,7 +13,21 @@ import {
 } from "./placement";
 import { bpmAt } from "./snap";
 import Playfield, { type PlayfieldHandle } from "./components/Playfield";
-import { CoverDialog, ExportDialog, SongInfoDialog } from "./components/Dialogs";
+import {
+  BusyOverlay,
+  CoverDialog,
+  ExportDialog,
+  PreviewDialog,
+  SongInfoDialog,
+} from "./components/Dialogs";
+import { NewProjectWizard, type NewProjectResult } from "./components/NewProjectWizard";
+import {
+  decodeAudio,
+  defaultPreviewRange,
+  encodeAudioSet,
+  encodePreview,
+  type PreviewSegment,
+} from "./audioEncode";
 import { pxPerMs, setZoom, type Side } from "./geometry";
 import {
   hitSoundEvents,
@@ -45,9 +59,17 @@ import {
   type ProjectMeta,
 } from "./project";
 
-type DialogKind = "song" | "cover" | "export" | null;
+type DialogKind = "song" | "cover" | "export" | "new" | "preview" | null;
 
-const DIALOG_KINDS: DialogKind[] = ["song", "cover", "export"];
+const DIALOG_KINDS: DialogKind[] = ["song", "cover", "export", "new"];
+
+interface PreviewJob {
+  target: "preview" | "import";
+  buffer: AudioBuffer;
+  bytes: Uint8Array;
+  name: string;
+  initial: PreviewSegment;
+}
 
 function initialDialog(): DialogKind {
   const v = new URLSearchParams(location.search).get("dialog");
@@ -77,6 +99,9 @@ function pickBase(raw: Record<string, Uint8Array>): Record<string, Uint8Array> {
 
 export default function App() {
   const [dialog, setDialog] = useState<DialogKind>(initialDialog);
+  const [previewJob, setPreviewJob] = useState<PreviewJob | null>(null);
+  const [previewRange, setPreviewRange] = useState<PreviewSegment | null>(null);
+  const [busyText, setBusyText] = useState<string | null>(null);
   const [quant, setQuant] = useState(16);
   const [difficulty, setDifficulty] = useState<Difficulty>("Hard");
   const [tool, setTool] = useState<Tool>("note");
@@ -291,6 +316,7 @@ export default function App() {
   }, [loadChart]);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const audioFileRef = useRef<HTMLInputElement>(null);
   const shortcutsRef = useRef({
     undo: () => {},
     redo: () => {},
@@ -334,6 +360,10 @@ export default function App() {
   );
   const audioBytesRef = useRef<Uint8Array | null>(null);
   const audioNameRef = useRef<string>("bgm.m4a");
+  /** 编辑器重新编码的预览音频；存在时导出覆盖原包 pre */
+  const preRef = useRef<Uint8Array | null>(null);
+  const previewRangeRef = useRef<PreviewSegment | null>(previewRange);
+  previewRangeRef.current = previewRange;
   const projRef = useRef<HTMLInputElement>(null);
   const pkgRef = useRef<RbPackage | null>(null);
   pkgRef.current = pkg;
@@ -815,6 +845,9 @@ export default function App() {
       baseRef.current = pickBase(p.raw);
       keyNameRef.current = p.keyName === "K2" ? "K2" : "K1";
       audioBytesRef.current = p.bgm ?? null;
+      audioNameRef.current = "bgm.m4a";
+      preRef.current = null;
+      setPreviewRange(null);
       loadPackage(p, difficultyRef.current);
       setDirty(false);
       setSelected([]);
@@ -854,6 +887,8 @@ export default function App() {
       audioNameRef.current,
       baseRef.current,
       keyNameRef.current,
+      preRef.current,
+      previewRangeRef.current,
     );
     downloadBytes(bytes, `${songName()}.rbproj`);
     setDirty(false);
@@ -865,31 +900,130 @@ export default function App() {
     return window.confirm("当前工程有未保存的修改，继续会丢失。确定继续？");
   }, []);
 
-  const resetProject = useCallback(() => {
+  const startNewProject = useCallback(() => {
     if (!confirmDiscard()) return;
     stopPlayback();
-    setPkg(null);
-    updateCover(null);
-    setMeta({ info: {}, cover: null, coverUrl: null });
-    audioBytesRef.current = null;
-    audioNameRef.current = "bgm.m4a";
-    baseRef.current = {};
-    keyNameRef.current = "K1";
-    for (const d of DIFFS) chartsRef.current[d] = emptyChart();
-    historyRef.current = {
-      Basic: { past: [], future: [] },
-      Medium: { past: [], future: [] },
-      Hard: { past: [], future: [] },
-    };
-    loadChart(chartsRef.current[difficultyRef.current]);
-    setDirty(false);
-    setSelected([]);
-    setWaveform(null);
-    setSpectrum(null);
-    setDuration(0);
-    bufferRef.current = null;
-    pushNow(0);
-  }, [confirmDiscard, loadChart, pushNow, stopPlayback, updateCover]);
+    setPreviewJob(null);
+    setDialog("new");
+  }, [confirmDiscard, stopPlayback]);
+
+  /** 向导完成后替换为全新的工程（音频/预览/封面/信息来自向导） */
+  const finishNewProject = useCallback(
+    (result: NewProjectResult) => {
+      stopPlayback();
+      setPkg(null);
+      setMeta((m) => ({ ...m, info: result.info }));
+      updateCover(result.cover);
+      audioBytesRef.current = result.audioBytes;
+      audioNameRef.current = result.audioName;
+      preRef.current = result.preBytes;
+      previewRangeRef.current = result.preview;
+      setPreviewRange(result.preview);
+      baseRef.current = {};
+      keyNameRef.current = "K1";
+      for (const d of DIFFS) chartsRef.current[d] = emptyChart();
+      historyRef.current = {
+        Basic: { past: [], future: [] },
+        Medium: { past: [], future: [] },
+        Hard: { past: [], future: [] },
+      };
+      loadChart(chartsRef.current[difficultyRef.current]);
+      setDirty(true);
+      setSelected([]);
+      setPreviewJob(null);
+      setDialog(null);
+      pushNow(0);
+      void applyAudio(result.audioBytes);
+    },
+    [applyAudio, loadChart, pushNow, stopPlayback, updateCover],
+  );
+
+  const openPreviewDialog = useCallback(() => {
+    const buffer = bufferRef.current;
+    const bytes = audioBytesRef.current;
+    if (!buffer || !bytes) {
+      alert("请先导入音乐");
+      return;
+    }
+    const existing = previewRangeRef.current;
+    const initial: PreviewSegment =
+      existing && existing.start < existing.end && existing.end <= buffer.duration
+        ? existing
+        : defaultPreviewRange(buffer.duration);
+    stopPlayback();
+    setPreviewJob({
+      target: "preview",
+      buffer,
+      bytes,
+      name: audioNameRef.current,
+      initial,
+    });
+    setDialog("preview");
+  }, [stopPlayback]);
+
+  const startAudioImport = useCallback(async (file: File) => {
+    stopPlayback();
+    setBusyText("正在读取音频…");
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const buffer = await decodeAudio(bytes);
+      if (!(buffer.duration > 0)) throw new Error("音频长度为 0");
+      const existing = previewRangeRef.current;
+      const initial: PreviewSegment =
+        existing && existing.start < existing.end && existing.end <= buffer.duration
+          ? existing
+          : defaultPreviewRange(buffer.duration);
+      setPreviewJob({
+        target: "import",
+        buffer,
+        bytes,
+        name: file.name,
+        initial,
+      });
+      setDialog("preview");
+    } catch (err) {
+      alert(`读取音频失败：${(err as Error).message}`);
+    } finally {
+      setBusyText(null);
+    }
+  }, [stopPlayback]);
+
+  const applyPreviewJob = useCallback(
+    async (range: PreviewSegment) => {
+      const job = previewJob;
+      if (!job) return;
+      setDialog(null);
+      setPreviewJob(null);
+      stopPlayback();
+      setBusyText(job.target === "import" ? "正在重新编码音乐…" : "正在重新编码预览片段…");
+      try {
+        if (job.target === "import") {
+          const out = await encodeAudioSet(
+            { buffer: job.buffer, bytes: job.bytes, name: job.name },
+            range,
+          );
+          await applyAudio(out.bgm);
+          audioBytesRef.current = out.bgm;
+          audioNameRef.current = "bgm.m4a";
+          preRef.current = out.pre;
+        } else {
+          const out = await encodePreview(
+            { buffer: job.buffer, bytes: job.bytes, name: job.name },
+            range,
+          );
+          preRef.current = out.pre;
+        }
+        previewRangeRef.current = range;
+        setPreviewRange(range);
+        setDirty(true);
+      } catch (err) {
+        alert(`${job.target === "import" ? "导入音乐" : "设置预览"}失败：${(err as Error).message}`);
+      } finally {
+        setBusyText(null);
+      }
+    },
+    [applyAudio, previewJob, stopPlayback],
+  );
 
   const openProjectFile = async (file: File) => {
     try {
@@ -901,6 +1035,8 @@ export default function App() {
       updateCover(proj.meta.cover);
       audioBytesRef.current = proj.audio;
       audioNameRef.current = proj.audioName ?? "bgm.m4a";
+      preRef.current = proj.pre;
+      setPreviewRange(proj.preview);
       baseRef.current = proj.base;
       keyNameRef.current = proj.keyName === "K2" ? "K2" : "K1";
       for (const d of DIFFS) chartsRef.current[d] = proj.charts[d];
@@ -934,6 +1070,7 @@ export default function App() {
     const have = new Set([
       ...Object.keys(pkgRef.current?.raw ?? {}),
       ...Object.keys(baseRef.current),
+      ...(preRef.current ? ["pre"] : []),
     ]);
     if (!have.size && audioBytesRef.current) {
       issues.push({
@@ -966,6 +1103,7 @@ export default function App() {
       const bytes = await exportPackage({
         raw,
         audio,
+        pre: preRef.current,
         meta: metaRef.current,
         charts: collectCharts(),
         key,
@@ -1004,7 +1142,15 @@ export default function App() {
         return;
       }
       if (c === "new") {
-        resetProject();
+        startNewProject();
+        return;
+      }
+      if (c === "audio") {
+        audioFileRef.current?.click();
+        return;
+      }
+      if (c === "preview") {
+        openPreviewDialog();
         return;
       }
       if (c === "copy") {
@@ -1031,7 +1177,8 @@ export default function App() {
       copySelection,
       pasteClipboard,
       confirmDiscard,
-      resetProject,
+      startNewProject,
+      openPreviewDialog,
       saveProjectNow,
     ],
   );
@@ -1304,7 +1451,7 @@ export default function App() {
     redo,
     save: saveProjectNow,
     openExport: () => setDialog("export"),
-    reset: resetProject,
+    reset: startNewProject,
   };
 
   // 歌曲信息里显示的最低 / 最高 BPM 由当前三难度谱面推导
@@ -1421,6 +1568,34 @@ export default function App() {
         }}
       />
 
+      <input
+        ref={audioFileRef}
+        type="file"
+        accept="audio/*,.m4a,.aac,.mp3,.wav,.flac,.ogg,.opus"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void startAudioImport(f);
+        }}
+      />
+
+      {dialog === "new" && (
+        <NewProjectWizard onCancel={() => setDialog(null)} onFinish={finishNewProject} />
+      )}
+      {dialog === "preview" && previewJob && (
+        <PreviewDialog
+          buffer={previewJob.buffer}
+          start={previewJob.initial.start}
+          end={previewJob.initial.end}
+          title={previewJob.target === "import" ? "导入音乐 · 设置预览时段" : "设置预览时段"}
+          onClose={() => {
+            setDialog(null);
+            setPreviewJob(null);
+          }}
+          onConfirm={(range) => void applyPreviewJob(range)}
+        />
+      )}
       {dialog === "song" && (
         <SongInfoDialog
           info={meta.info}
@@ -1454,6 +1629,7 @@ export default function App() {
           }}
         />
       )}
+      {busyText && <BusyOverlay text={busyText} />}
     </div>
   );
 }

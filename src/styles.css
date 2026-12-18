@@ -2080,3 +2080,147 @@ svg .scroll-y {
 .issues__item.is-warn {
   color: #ffcc7a;
 }
+
+/* 新建向导 / AB 预览 / 编码中 */
+.wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wizard__steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wizard__step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #223047;
+  border-radius: 9px;
+  background: #0d1520;
+  color: #687b92;
+  font-size: 10.5px;
+}
+
+.wizard__step b {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #172233;
+  color: #8fa3bd;
+  font-size: 10px;
+}
+
+.wizard__step.is-active {
+  border-color: #3f94e8;
+  color: #cfe6ff;
+  background: #102036;
+}
+
+.wizard__step.is-active b {
+  background: #2f9bff;
+  color: #fff;
+}
+
+.wizard__step.is-done b {
+  background: #2c6b3a;
+  color: #a7f3c0;
+}
+
+.wizard__audio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.wizard__file {
+  margin: 0;
+  font-size: 11px;
+  color: #a9bdd6;
+  word-break: break-all;
+}
+
+.wizard__cover {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.wizard__error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 92, 122, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 92, 122, 0.08);
+  color: #ff8fa3;
+  font-size: 11px;
+}
+
+.previewseg {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.previewseg__wave {
+  display: block;
+  width: 100%;
+  height: 140px;
+  border: 1px solid #223047;
+  border-radius: 8px;
+  background: #0b121b;
+}
+
+.previewseg__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #8fa3bd;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.previewseg__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.previewseg__slider {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: #9eb0c7;
+  font-size: 11px;
+}
+
+.previewseg__slider input[type="range"] {
+  width: 100%;
+  accent-color: #3d9cff;
+}
+
+.dialog--busy {
+  width: 320px;
+  padding: 24px;
+  text-align: center;
+  color: #cfe6ff;
+}
+
+.dialog--busy p {
+  margin: 0;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

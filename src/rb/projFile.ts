@@ -3,14 +3,17 @@ import type { ChartData, Difficulty } from "../project";
 import type { MNote } from "../project";
 import { DIFFS } from "../project";
 import type { RbInfo } from "./package";
+import type { PreviewSegment } from "../audioEncode";
 
 export interface ProjectFile {
-  version: 2;
+  version: 3;
   meta: { info: Partial<RbInfo> };
   charts: Record<Difficulty, ChartData>;
   audioName: string | null;
   /** 原包用的 key（导出时重新加密要用同一把） */
   keyName: string;
+  /** AB 预览段（秒）；旧工程没有时为 null */
+  preview: PreviewSegment | null;
 }
 
 export interface LoadedProject {
@@ -18,6 +21,9 @@ export interface LoadedProject {
   charts: Record<Difficulty, ChartData>;
   audio: Uint8Array | null;
   audioName: string | null;
+  /** 编辑器重新编码的预览音频；没有时导出沿用原包 pre */
+  pre: Uint8Array | null;
+  preview: PreviewSegment | null;
   /** 原包里可以原样复用的加密条目（pre / title_* / artist_*） */
   base: Record<string, Uint8Array>;
   keyName: string;
@@ -25,10 +31,11 @@ export interface LoadedProject {
 
 const COVER = "cover.bin";
 const AUDIO = "audio.bin";
+const PRE = "pre.bin";
 const JSON_NAME = "project.json";
 const BASE_PREFIX = "base/";
 
-/** 打工程包：谱面 + info + 音频 + 封面 + 原包条目 */
+/** 打工程包：谱面 + info + 音频 + 预览 + 封面 + 原包条目 */
 export function saveProjectFile(
   meta: { info: Partial<RbInfo>; cover: Uint8Array | null },
   charts: Record<Difficulty, ChartData>,
@@ -36,19 +43,23 @@ export function saveProjectFile(
   audioName: string | null,
   base: Record<string, Uint8Array>,
   keyName: string,
+  pre: Uint8Array | null = null,
+  preview: PreviewSegment | null = null,
 ): Uint8Array {
   const data: ProjectFile = {
-    version: 2,
+    version: 3,
     meta: { info: meta.info },
     charts,
     audioName,
     keyName,
+    preview,
   };
   const entries: Record<string, Uint8Array> = {
     [JSON_NAME]: strToU8(JSON.stringify(data)),
   };
   if (meta.cover) entries[COVER] = meta.cover;
   if (audio) entries[AUDIO] = audio;
+  if (pre) entries[PRE] = pre;
   for (const [name, bytes] of Object.entries(base)) {
     if (bytes.length) entries[`${BASE_PREFIX}${name}`] = bytes;
   }
@@ -73,12 +84,20 @@ export function migrateProject(data: unknown): ProjectFile {
       flyTime: typeof c?.flyTime === "number" && c.flyTime > 0 ? c.flyTime : 2400,
     };
   }
+  const preview = (() => {
+    const p = (raw as { preview?: { start?: unknown; end?: unknown } }).preview;
+    if (!p || !Number.isFinite(p.start) || !Number.isFinite(p.end)) return null;
+    const start = p.start as number;
+    const end = p.end as number;
+    return end > start && start >= 0 ? { start, end } : null;
+  })();
   return {
-    version: 2,
+    version: 3,
     meta: { info: raw.meta?.info ?? {} },
     charts,
     audioName: raw.audioName ?? null,
     keyName: raw.keyName === "K2" ? "K2" : "K1",
+    preview,
   };
 }
 
@@ -101,6 +120,8 @@ export function loadProjectFile(bytes: Uint8Array): LoadedProject {
     charts: data.charts,
     audio: files[AUDIO] ?? null,
     audioName: data.audioName,
+    pre: files[PRE] ?? null,
+    preview: data.preview,
     base,
     keyName: data.keyName,
   };

@@ -11,7 +11,9 @@ export type Command =
   | "copy"
   | "paste"
   | "song"
-  | "cover";
+  | "cover"
+  | "audio"
+  | "preview";
 
 export type Difficulty = "Basic" | "Medium" | "Hard";
 
@@ -19,7 +21,7 @@ const MENUS: { label: string; items: { cmd: Command; label: string; hint?: strin
   {
     label: "文件",
     items: [
-      { cmd: "new", label: "新建工程", hint: "Ctrl+N" },
+      { cmd: "new", label: "新建谱面", hint: "Ctrl+N" },
       { cmd: "import", label: "导入 .rb 谱面…", hint: "Ctrl+O" },
     { cmd: "open", label: "打开工程…", hint: "Ctrl+Shift+O" },
       { cmd: "save", label: "保存工程", hint: "Ctrl+S" },
@@ -35,6 +37,8 @@ const MENUS: { label: string; items: { cmd: Command; label: string; hint?: strin
     { cmd: "redo", label: "重做", hint: "Ctrl+Shift+Z" },
     { cmd: "song", label: "歌曲信息…" },
       { cmd: "cover", label: "设置封面…" },
+      { cmd: "audio", label: "导入音乐…" },
+      { cmd: "preview", label: "设置预览时段…" },
     ],
   },
 ];
@@ -157,6 +161,25 @@ function MenuIcon({ name }: { name: MenuIconName }) {
           <rect x="3" y="3" width="18" height="18" rx="2" />
           <circle cx="8.5" cy="8.5" r="1.5" />
           <path d="M21 15l-5-5L5 21" />
+        </svg>
+      );
+    case "audio":
+      return (
+        <svg {...common}>
+          <path d="M9 18V5l11-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="17" cy="16" r="3" />
+          <path d="M19 3v6M16 6h6" />
+        </svg>
+      );
+    case "preview":
+      return (
+        <svg {...common}>
+          <path d="M4 12h16" />
+          <path d="M7 12V8M17 12v4" />
+          <circle cx="7" cy="7" r="2" />
+          <circle cx="17" cy="17" r="2" />
+          <path d="M5 19l3-4M16 8l3-4" />
         </svg>
       );
     default:

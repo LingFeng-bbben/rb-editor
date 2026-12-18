@@ -7,27 +7,28 @@
 REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，WebAudio，纯前端。
 
 - 谱面格式 `.rb`（ZIP + Blowfish 变体加密 + RBFF 二进制），解析/编码/加解密都在 `src/rb/`。
-- 工程文件 `.rbproj`（自研 zip：谱面 + info + 音频 + 封面 + 原包图片条目）。
+- 工程文件 `.rbproj`（自研 zip：谱面 + info + 音频 + `pre` + 预览范围 + 封面 + 原包图片条目），当前 v3。
 - 三难度（Basic / Medium / Hard）各自独立，切换难度会存旧读新。
 
 ## 常用命令
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 20 文件 / 192 用例）
+pnpm test        # vitest，单元测试（当前 21 文件 / 196 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
 
 开发时用 `?rb=/samples/xxx.rb` 直接加载 `public/samples` 里的谱面调试，
-`?dialog=song|cover|export` 直接打开弹窗。
+`?dialog=song|cover|export|new` 直接打开弹窗。
 （`public/samples`、`shots` 都在 `.gitignore` 里，属本地测试素材。）
 
 ## 目录
 
 ```
 src/App.tsx              顶栏/工具栏/场地的组装，播放时钟、撤销栈、三难度、导入导出
-src/components/          MenuBar / Toolbar / Playfield / SideTrack / Dialogs
+src/audioEncode.ts       音频解码、WebCodecs AAC 编码（失败回退 ffmpeg.wasm）
+src/components/          MenuBar / Toolbar / Playfield / SideTrack / Dialogs / NewProjectWizard
 src/rb/                  rbff 解析、rbffEncode 编码、blowfish、keys、package、packageWrite、
                          exportRb、projFile、cover、toEditor、random、validate
 src/project.ts           ChartData / MNote / ProjectMeta、空谱面、克隆、默认 flyTime
@@ -70,6 +71,7 @@ PLAN.md                  功能清单与测试覆盖
    非随机音符跨轨不合法（`src/chainPlan.ts`）。
    **歌曲信息的 BpmMin / BpmMax 不可编辑**：统一用 `src/bpmEdit.ts` 的 `bpmRangeFromCharts` 从三难度谱面推导
    （没有音符的难度忽略；全部为空时退回全部 BPM 事件），导出时也强制覆盖 `info` 里的旧值；难度等级不限制范围，读取 `info` 原值，输入框带 1–15 的快捷下拉建议但可输入任意数字。
+   **新建谱面是 4 步向导**：选择音频 → AB 预览 → 封面 → 歌曲信息，可上一步 / 下一步，取消不能破坏当前工程。完成后用 `src/audioEncode.ts` 的 `encodeAudioSet` 重编码 BGM 与 `pre`：优先 WebCodecs `AudioEncoder`（AAC-LC / 44.1kHz / 立体声 / 128kbps / mp42），失败才回退 ffmpeg.wasm（核心从 unpkg CDN 动态加载）；`pre` 的长度就是用户选的 AB 段，不再固定 10 秒。编辑菜单的「导入音乐」「设置预览时段」复用同一套预览/编码逻辑。`.rbproj` v3 保存 `pre.bin` 与 `preview`；有重新编码的 `pre` 时导出覆盖原包，否则沿用原包。
 5. **客户端是判据**：编辑器渲染/导出的正确性以 REFLEX BEAT plus 客户端实机表现为准，
    不以格式文档的字面描述为准（格式文档在 voFlag 的「VO」描述上就是错的）。
 6. **一次性补丁脚本不要入库**：`scripts/` 里那 150 个改源码的 `patch_*.py` 已经删掉，
@@ -91,6 +93,7 @@ PLAN.md                  功能清单与测试覆盖
   CI 使用 `pnpm install --frozen-lockfile` 会校验 tarball URL 与官方元数据是否一致。
 - **真实样例测试**：`src/rb/blowfish.test.ts` 的真实条目测试依赖本地 `public/samples/test.rb`（已 gitignore）；
   文件缺失时会自动跳过，CI 里这条不运行，其余加解密测试仍会执行。
+- **ffmpeg 兜底**：WebCodecs AAC 编码不可用时会动态加载 `@ffmpeg/ffmpeg` 与 unpkg 上的 `@ffmpeg/core@0.12.10`；测试时可在页面里临时覆盖 `AudioEncoder` 验证该路径，但要恢复全局变量。
 
 ## 播放与时间轴
 

@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
-> 状态：✅ 已完成（背景音乐重编码、预览片段 `pre` 生成、自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 20 个文件 / 192 个用例
+> 状态：✅ 已完成（新建谱面向导、背景音乐 / 预览 `pre` 重编码；自定义加密 key 按约定不做）
+> 测试：`pnpm test` —— 21 个文件 / 196 个用例
 
 ---
 
@@ -11,15 +11,19 @@
 | --- | --- | --- |
 | 导入 `.rb`（ZIP → Blowfish → info/RBFF/bgm） | ✅ | `src/rb/package.ts` |
 | 三难度独立编辑（Basic / Medium / Hard 各自一份谱面） | ✅ | `src/project.ts`、`src/App.tsx` |
-| 保存 / 打开工程 `.rbproj`（谱面 + info + 音频 + 封面 + 原包条目） | ✅ | `src/rb/projFile.ts` |
-| 工程文件版本迁移（v1 → v2，缺字段补默认值） | ✅ | `migrateProject()` |
+| 保存 / 打开工程 `.rbproj`（谱面 + info + 音频 + 封面 + 原包条目 + `pre` / AB 预览范围） | ✅ | `src/rb/projFile.ts`（v3） |
+| 工程文件版本迁移（旧版本缺字段补默认值） | ✅ | `migrateProject()` |
 | 导出 `.rb`（RBFF 编码 + 加密 + 复用原包条目重新打包） | ✅ | `src/rb/rbffEncode.ts`、`src/rb/exportRb.ts` |
 | 打开工程后也能导出（原包条目存在工程里，bgm 用音频重新加密） | ✅ | `App.tsx`、`projFile.ts` |
 | 导出前校验（音符/长按/slide/BPM/反射/chain/重复入链/上排限制），有 error 禁止导出 | ✅ | `src/rb/validate.ts` |
 | 歌曲信息弹窗（13 个字段写回 `info`） | ✅ | 三栏布局：ID + 最低/最高 BPM、曲名三件套、作者三件套、三难度各一行；BPM 由谱面推导且只读；难度是可直接输入任意数字的输入框（1–15 仅作快捷下拉建议）；读取 info 时读到多少算多少，不再限制范围；Basic 绿 / Medium 黄 / Hard 红；去掉多余说明（`src/components/Dialogs.tsx`） |
 | 封面弹窗（选图 → 居中方形预览；导出时自动裁成 512 / 1024） | ✅ | 去掉副标题 / 提示 / 底部说明；预览图不再溢出虚线框（`Dialogs.tsx`、`src/rb/cover.ts`） |
+| 新建谱面向导（音频 → AB 预览 → 封面 → 歌曲信息，上一步 / 下一步） | ✅ | `src/components/NewProjectWizard.tsx`；选择音频后自动进入预览段；封面 / 歌曲信息复用 `Dialogs.tsx` 的组件 |
+| AB 预览段编辑（循环试听、拖动开始 / 结束滑块、将当前时间设为 A / B） | ✅ | `PreviewRangeEditor` / `PreviewDialog`（`Dialogs.tsx`） |
+| 音频重编码（WebCodecs `AudioEncoder`，失败回退 ffmpeg.wasm） | ✅ | `src/audioEncode.ts`；AAC-LC / 44.1kHz / 立体声 / 128kbps / mp42；BGM 与 `pre` 分别编码，`pre` 长度 = 用户所选 AB 段 |
+| 编辑菜单：导入音乐 / 设置预览时段 | ✅ | `App.tsx`；向导完成后可单独重新选择音频或修改预览段 |
 | 未保存标记 + 关页提示 + 新建/导入/打开前确认 | ✅ | `dirty`、`confirmDiscard()` |
-| 预览时段 `pre`、背景音乐重新编码、自定义 key | ⛔ 按约定不做 | — |
+| 自定义加密 key | ⛔ 按约定不做 | — |
 
 ## 2. 编辑
 
@@ -88,16 +92,18 @@
 | `src/chainSelect.test.ts` | chain 框选：跨轨道、零宽拖拽、时间范围、同侧/同排过滤、TOP 0123 TOP 456 TOP 排列 |
 | `src/chainPlan.test.ts` | chain 同轨规则：随机收拢、非随机跨轨不合法、排序 |
 | `src/boxSelect.test.ts` | 选择工具框选：跨轨道/跨侧、时间范围、上排、排序、TOP 0123 TOP 456 TOP 排列 |
+| `src/audioEncode.test.ts` | 默认 AB 预览范围、M4A ftyp 品牌归一化 |
 | `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间、往返（固定轨 / fly / 原始字段） |
 | `src/rb/random.test.ts` | 1P/2P 同时间同轨、按时间配对、链跟随/整段占轨、同种子稳定 |
 | `src/rb/rbffEncode.test.ts` | 编码 → 解析往返、chain seg/time、fromNote、sameTimeReflects、额外 flags |
-| `src/rb/exportRb.test.ts` | 导出条目集合、note_* 重新生成、bgm 复用/补写、endTime、info BPM 范围 |
+| `src/rb/exportRb.test.ts` | 导出条目集合、note_* 重新生成、bgm 复用/补写、重新编码的 pre 覆盖原包、endTime、info BPM 范围 |
 | `src/rb/blowfish.test.ts` | 加解密互逆 + 真实条目字节一致 |
 | `src/rb/validate.test.ts` | 导出前校验规则（含重复入链、跨侧、上排限制、长按重叠） |
-| `src/rb/projFile.test.ts` | 工程版本迁移、打包/读取（含 base 条目与 key） |
+| `src/rb/projFile.test.ts` | 工程版本迁移、打包/读取（含 base 条目、key、`pre` / 预览范围） |
 
 ## 6. 已知限制
 
 - 客户端只认两把官方 key，导出沿用导入时识别到的 key；`SPEC.md` 里的“自定义 key”未实现。
-- 没有 AAC 编码器，无法生成新的 `bgm` / `pre`；工程会保留原包条目。
+- WebCodecs AAC 编码不可用时，导出 / 导入音乐需要联网加载 ffmpeg.wasm（来自 unpkg CDN）。
+- 新建谱面不会自动生成 `title_*` / `artist_*` 图片条目；导出时若原包也没有，这些条目会缺失并提示 warn。
 - 3D 渲染/判定效果仍以客户端实机为准，编辑器只保证数据与时间轴正确。

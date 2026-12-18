@@ -22,6 +22,8 @@ export interface ExportOptions {
   raw: RawEntries;
   /** 解码后的 bgm（原包缺少 bgm 条目时用它重新加密） */
   audio: Uint8Array | null;
+  /** 编辑器重新编码的预览音频；存在时覆盖原包的 pre */
+  pre?: Uint8Array | null;
   meta: ProjectMeta;
   charts: Record<Difficulty, ChartData>;
   key: Uint8Array;
@@ -31,7 +33,7 @@ export interface ExportOptions {
 
 /**
  * 基于导入的包 / 工程里保存的原始条目重新打包：
- * 重新生成 info、note_*、artwork*（必要时 bgm），其余条目原样复制。
+ * 重新生成 info、note_*、artwork*（必要时 bgm / pre），其余条目原样复制。
  */
 export async function exportPackage(o: ExportOptions): Promise<Uint8Array> {
   const entries: RawEntries = {};
@@ -77,6 +79,10 @@ export async function exportPackage(o: ExportOptions): Promise<Uint8Array> {
 
   if (!entries["bgm"] && o.audio) {
     entries["bgm"] = encryptEntry(o.audio, o.key);
+  }
+
+  if (o.pre) {
+    entries["pre"] = encryptEntry(o.pre, o.key);
   }
 
   return zipSync(entries, { level: 0 });
