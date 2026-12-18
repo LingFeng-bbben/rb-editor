@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bpmAt, snapStepMs, snapTime } from "./snap";
+import { bpmAt, snapStepMs, snapTime, wheelScrollMs } from "./snap";
 
 const events = [
   { time: 0, bpm: 120 },
@@ -65,5 +65,15 @@ describe("snapStepMs / snapTime", () => {
     // 180 BPM 的一拍 = 333.333ms；3700ms 离新的 3600 起点更近，而不是旧的全局格点。
     expect(snapTime(events2, 3700, 4)).toBeCloseTo(3600, 6);
     expect(snapTime(events2, 4000, 4)).toBeCloseTo(3600 + 333.333333, 5);
+  });
+});
+
+describe("wheelScrollMs", () => {
+  it("每次滚轮固定移动当前量化的一格，方向由滚动方向决定", () => {
+    expect(wheelScrollMs(events, 1000, 16, 120)).toBeCloseTo(-125, 6);
+    expect(wheelScrollMs(events, 1000, 16, -120)).toBeCloseTo(125, 6);
+    expect(wheelScrollMs(events, 1000, 16, 0)).toBe(0);
+    expect(wheelScrollMs(events, 5000, 16, 1)).toBeCloseTo(-62.5, 6);
+    expect(wheelScrollMs(events, 5000, 4, -1)).toBeCloseTo(250, 6);
   });
 });

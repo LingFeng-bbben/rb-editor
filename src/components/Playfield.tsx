@@ -26,7 +26,7 @@ import type { Tool } from "./Toolbar";
 import type { Waveform } from "../waveform";
 import type { BandAnalysis } from "../spectrum";
 import { buildGrid, barAt } from "../grid";
-import { bpmAt, snapStepMs, snapTime } from "../snap";
+import { bpmAt, snapStepMs, snapTime, wheelScrollMs } from "../snap";
 import { slideNodes } from "../slideEdit";
 import { chainCandidates } from "../chainSelect";
 import { planChain } from "../chainPlan";
@@ -367,7 +367,7 @@ const Playfield = forwardRef<
         const top = ms + spanMs * 1.2;
         const bot = ms - spanMs * 0.4;
         if (top > winRef.current.to || bot < winRef.current.from) refreshWindow();
-        if (Math.abs(ms - judgeStamp.current) > 90) {
+        if (ms !== judgeStamp.current) {
           judgeStamp.current = ms;
           const txt = fmt(ms);
           if (judgeRef.current) judgeRef.current.textContent = txt;
@@ -388,12 +388,15 @@ const Playfield = forwardRef<
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (e.ctrlKey || e.metaKey) onZoom(e.deltaY > 0 ? -1 : 1);
-      else onScrollBy(e.deltaY);
+      if (e.ctrlKey || e.metaKey) {
+        onZoom(e.deltaY > 0 ? -1 : 1);
+        return;
+      }
+      onScrollBy(wheelScrollMs(bpmEvents, nowRef.current, quant, e.deltaY));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [onZoom, onScrollBy]);
+  }, [onZoom, onScrollBy, bpmEvents, quant]);
 
   // 连线层是按工具条件挂载的：重新挂载后要补上滚动位移，否则连线还在静态坐标（看不见）
   useEffect(() => {

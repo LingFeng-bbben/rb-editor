@@ -35,6 +35,18 @@ export function segmentOrigin(events: BpmPoint[], time: number): number {
   return origin;
 }
 
+/** 滚轮一次滚动的时间差：固定为当前量化的一格（向下为更早） */
+export function wheelScrollMs(
+  events: BpmPoint[],
+  time: number,
+  quant: number,
+  deltaY: number,
+): number {
+  if (!deltaY) return 0;
+  const step = snapStepMs(events, time, quant);
+  return deltaY > 0 ? -step : step;
+}
+
 /** 把时间吸附到最近的格点（以当前 BPM 段的起点为原点，和网格对齐） */
 export function snapTime(events: BpmPoint[], time: number, quant: number): number {
   const step = snapStepMs(events, time, quant);

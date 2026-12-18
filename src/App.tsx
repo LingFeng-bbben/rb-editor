@@ -28,7 +28,7 @@ import {
   encodePreview,
   type PreviewSegment,
 } from "./audioEncode";
-import { pxPerMs, setZoom, type Side } from "./geometry";
+import { setZoom, type Side } from "./geometry";
 import {
   hitSoundEvents,
   toggleSideSound,
@@ -1366,9 +1366,8 @@ export default function App() {
   }, []);
   // 滚轮：方向与文档相反（向下 = 回到更早），并按当前缩放换算成时间
   const scrollBy = useCallback(
-    (deltaY: number) => {
-      const msPerPx = 1 / pxPerMs();
-      const target = Math.max(0, nowRef.current - deltaY * 3 * msPerPx);
+    (deltaMs: number) => {
+      const target = Math.max(0, nowRef.current + deltaMs);
       pushNow(target);
       offsetRef.current = target;
       if (playingRef.current) playStartRef.current = target;
