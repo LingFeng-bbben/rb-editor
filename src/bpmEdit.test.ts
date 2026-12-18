@@ -4,10 +4,11 @@ import {
   bpmRangeFromCharts,
   upsertBpm,
   removeBpmAt,
+  moveBpmWithNotes,
   nearestBpm,
   setBpmTimeAt,
 } from "./bpmEdit";
-import { emptyChart, type BpmEvent, type ChartData } from "./project";
+import { emptyChart, type BpmEvent, type ChartData, type MNote } from "./project";
 
 const base: BpmEvent[] = [
   { time: 0, bpm: 150 },
@@ -71,6 +72,61 @@ describe("setBpmTimeAt", () => {
 
   it("index 非法时原样返回", () => {
     expect(setBpmTimeAt(base, 9, 100)).toBe(base);
+  });
+});
+
+describe("moveBpmWithNotes", () => {
+  const notes: MNote[] = [
+    { id: "prev", side: "red", lane: 0, time: 500, kind: "note" },
+    {
+      id: "slide",
+      side: "red",
+      lane: 1,
+      time: 1200,
+      kind: "slide",
+      slidePath: [
+        { lane: 1, time: 1200 },
+        { lane: 2, time: 1500 },
+      ],
+      slideTo: { lane: 2, time: 1500 },
+    },
+    { id: "long", side: "blue", lane: 3, time: 1900, kind: "long", longTime: 400 },
+    { id: "next", side: "blue", lane: 4, time: 2000, kind: "note" },
+    { id: "later", side: "blue", lane: 5, time: 2500, kind: "note" },
+  ];
+
+  it("只平移当前 BPM 段内的 note，slide 路径一起平移", () => {
+    const out = moveBpmWithNotes(notes, base, 1, 900);
+    expect(out.bpmEvents.map((e) => e.time)).toEqual([0, 900, 2000]);
+    expect(out.notes.map((n) => n.time)).toEqual([500, 1100, 1800, 2000, 2500]);
+    expect(out.notes[1].slidePath?.map((p) => p.time)).toEqual([1100, 1400]);
+    expect(out.notes[1].slideTo?.time).toBe(1400);
+    // 不在段内的对象不新建
+    expect(out.notes[0]).toBe(notes[0]);
+    expect(out.notes[3]).toBe(notes[3]);
+  });
+
+  it("第一条 BPM 线移动时，下一 BPM 线之前的 note 跟着一起移动", () => {
+    const events = [
+      { time: 0, bpm: 120 },
+      { time: 2000, bpm: 180 },
+    ];
+    const simple: MNote[] = [
+      { id: "a", side: "red", lane: 0, time: 500, kind: "note" },
+      { id: "b", side: "red", lane: 1, time: 1999, kind: "note" },
+      { id: "c", side: "red", lane: 2, time: 2000, kind: "note" },
+    ];
+    const out = moveBpmWithNotes(simple, events, 0, 300);
+    expect(out.bpmEvents[0].time).toBe(300);
+    expect(out.notes.map((n) => n.time)).toEqual([800, 2299, 2000]);
+  });
+
+  it("时间不变或 index 非法时保持原样", () => {
+    const same = moveBpmWithNotes(notes, base, 1, 1000);
+    expect(same.bpmEvents.map((e) => e.time)).toEqual([0, 1000, 2000]);
+    expect(same.notes).toBe(notes);
+    const bad = moveBpmWithNotes(notes, base, 9, 900);
+    expect(bad.notes).toBe(notes);
   });
 });
 

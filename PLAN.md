@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（新建谱面向导、背景音乐 / 预览 `pre` 重编码；自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 21 个文件 / 196 个用例
+> 测试：`pnpm test` —— 21 个文件 / 202 个用例
 
 ---
 
@@ -19,7 +19,7 @@
 | 歌曲信息弹窗（13 个字段写回 `info`） | ✅ | 三栏布局：ID + 最低/最高 BPM、曲名三件套、作者三件套、三难度各一行；BPM 由谱面推导且只读；难度是可直接输入任意数字的输入框（1–15 仅作快捷下拉建议）；读取 info 时读到多少算多少，不再限制范围；Basic 绿 / Medium 黄 / Hard 红；去掉多余说明（`src/components/Dialogs.tsx`） |
 | 封面弹窗（选图 → 居中方形预览；导出时自动裁成 512 / 1024） | ✅ | 去掉副标题 / 提示 / 底部说明；预览图不再溢出虚线框（`Dialogs.tsx`、`src/rb/cover.ts`） |
 | 新建谱面向导（音频 → AB 预览 → 封面 → 歌曲信息，上一步 / 下一步） | ✅ | `src/components/NewProjectWizard.tsx`；选择音频后自动进入预览段；封面 / 歌曲信息复用 `Dialogs.tsx` 的组件 |
-| AB 预览段编辑（循环试听、拖动开始 / 结束滑块、将当前时间设为 A / B） | ✅ | `PreviewRangeEditor` / `PreviewDialog`（`Dialogs.tsx`） |
+| AB 预览段编辑（进度拖动、普通播放 / AB 循环开关、拖动开始 / 结束滑块、将当前时间设为 A / B） | ✅ | `PreviewRangeEditor` / `PreviewDialog`（`Dialogs.tsx`） |
 | 音频重编码（WebCodecs `AudioEncoder`，失败回退 ffmpeg.wasm） | ✅ | `src/audioEncode.ts`；AAC-LC / 44.1kHz / 立体声 / 128kbps / mp42；BGM 与 `pre` 分别编码，`pre` 长度 = 用户所选 AB 段 |
 | 编辑菜单：导入音乐 / 设置预览时段 | ✅ | `App.tsx`；向导完成后可单独重新选择音频或修改预览段 |
 | 未保存标记 + 关页提示 + 新建/导入/打开前确认 | ✅ | `dirty`、`confirmDiscard()` |
@@ -35,8 +35,9 @@
 | 下落速度工具（拖动改速度） | ✅ | 按住音符拖动，每 40px 改 0.5 个当前分音下的分子；向右 / 上拖增加，向左 / 下拖减小；下限 0.5；绿字标签仅在该工具激活时显示（`src/placement.ts` 的 `speedDragSteps` / `speedNumAfterDrag`） |
 | 重新随机（1P/2P 共用 seed） | ✅ | 按时间分组、同序号配对；同一时间的随机单音符 / 随机链头会落在同一轨道（`src/rb/random.ts` 的 `timeRng` / `pickLaneAcross`）；链、长按、slide 整段占轨规则保留 |
 | 随机音符显示 | ✅ | 细、半透明的绿色虚线圆环（常亮），可在「显示」里用「用绿色虚线表示随机音符」开关；长按头 / slide 头同样显示；slide 头现在也带双压/随机/选中样式 |
-| 量化吸附跟随局部 BPM | ✅ | `src/snap.ts`，格点原点与网格一致 |
-| BPM 事件新增 / 改值 / 删除 / 拖动对齐网格 | ✅ | `src/bpmEdit.ts`；点空白新增、拖动已有线改时间（不越过相邻事件，导出/重新导入后保留原点）、右键删线；导出校验至少一条 |
+| 量化吸附跟随局部 BPM | ✅ | `src/snap.ts`，每个 BPM 段的格点原点都重置到该 BPM 线 |
+| BPM 事件新增 / 改值 / 删除 / 拖动对齐网格 | ✅ | `src/bpmEdit.ts`；点空白新增、拖动已有线改时间（不越过相邻事件，导出/重新导入后保留原点）、右键删线；拖动 BPM 线时同段 note 与 slide 路径一起平移，导出校验至少一条 |
+| 量化网格 / 小节线随 BPM 重置 | ✅ | 每个 BPM 变化点都按 0 拍重新起算量化线，并作为新的小节线；小节号连续编号（`src/grid.ts`） |
 | slide 多段编辑（点击生成头 / 追加拐点 / 右键确认 / 右键删节点或头 / 固定轨道） | ✅ | `src/slideEdit.ts`；创建时黄色光带跟随鼠标；删头后下一个节点成为新头；非创建状态右键 slide 节点删节点/头，右键普通音符照常删除 |
 | chain 框选成链（必须同轨）、右键拆链、重框时从旧链摘除 | ✅ | `src/chainPlan.ts`、`src/chainSelect.ts`；随机音符会立即收拢到同一轨且保持随机，非随机跨轨判不合法；重框时从旧链摘除 |
 | 反射连线（跨侧、按时间定父级、预览跟手、右键删、悬停实线） | ✅ | — |
@@ -80,9 +81,9 @@
 
 | 文件 | 覆盖 |
 | --- | --- |
-| `src/grid.test.ts` / `grid.boundary.test.ts` | 网格分段、变速点、窗口裁剪、`barAt` |
-| `src/snap.test.ts` | `bpmAt` / 步长 / 吸附 / 非 0 起点的格点原点 |
-| `src/bpmEdit.test.ts` | BPM 增改删、容差、最近事件、从谱面推导 BPM 范围 |
+| `src/grid.test.ts` / `grid.boundary.test.ts` | 网格分段、变速点重置量化与小节线、窗口裁剪、`barAt` |
+| `src/snap.test.ts` | `bpmAt` / 步长 / 吸附 / 非 0 起点及变速后的格点原点 |
+| `src/bpmEdit.test.ts` | BPM 增改删、容差、最近事件、拖动 BPM 时同段 note / slide 平移、从谱面推导 BPM 范围 |
 | `src/slideEdit.test.ts` | slide 追加/删节点/删头后晋升/退回音符/随机清除/命中查找 |
 | `src/selection.test.ts` | 选中切换、批量删除、chain 增删与重复检测 |
 | `src/notes.test.ts` | 池化可见性（超长 hold、多段 slide）、打击音原始事件（含 slide 节点与所属侧） |

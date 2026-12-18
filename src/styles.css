@@ -2192,7 +2192,21 @@ svg .scroll-y {
 .previewseg__controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.previewseg__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #9eb0c7;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.previewseg__check input {
+  accent-color: #3d9cff;
 }
 
 .previewseg__slider {

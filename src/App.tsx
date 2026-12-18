@@ -44,7 +44,7 @@ import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { assignRandomLanes } from "./rb/random";
-import { bpmEventsFromChart, bpmRangeFromCharts, nearestBpm, removeBpmAt, setBpmTimeAt, upsertBpm } from "./bpmEdit";
+import { bpmEventsFromChart, bpmRangeFromCharts, moveBpmWithNotes, nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { addChain, toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
 import { copyNotes, pasteNotes, type Clip } from "./clipboard";
@@ -1240,11 +1240,19 @@ export default function App() {
     },
     [touch],
   );
-  /** 拖动 BPM 线：只改时间，不越过相邻事件 */
+  /** 拖动 BPM 线：同一 BPM 段内的 note（含 slide 路径）一起平移，保持量化关系 */
   const moveBpm = useCallback(
     (index: number, time: number) => {
+      const cur = chartRef.current;
+      const moved = moveBpmWithNotes(cur.notes, cur.bpmEvents, index, time);
+      const oldTime = cur.bpmEvents[index]?.time;
+      const newTime = moved.bpmEvents[index]?.time;
+      if (oldTime === undefined || newTime === undefined || oldTime === newTime) return;
       touch(`bpmmove:${index}`, false); // 拖动过程合并成一步
-      setBpmEvents((prev) => setBpmTimeAt(prev, index, time));
+      setBpmEvents(moved.bpmEvents);
+      setNotes(moved.notes);
+      // 同一帧内连续 mousemove 时，让下一次拖动计算读到最新数据。
+      chartRef.current = { ...cur, bpmEvents: moved.bpmEvents, notes: moved.notes };
     },
     [touch],
   );

@@ -1,4 +1,4 @@
-import type { BpmEvent, ChartData, Difficulty } from "./project";
+import type { BpmEvent, ChartData, Difficulty, MNote } from "./project";
 
 /** 新增或覆盖某个时间点的 BPM（±1ms 视为同一点） */
 export function upsertBpm(events: BpmEvent[], time: number, bpm: number): BpmEvent[] {
@@ -32,6 +32,38 @@ export function setBpmTimeAt(events: BpmEvent[], index: number, time: number): B
   if (lo > hi) return events;
   const t = Math.max(lo, Math.min(hi, Math.round(time)));
   return events.map((e, i) => (i === index ? { ...e, time: t } : e));
+}
+
+/**
+ * 拖动 BPM 线时，同一 BPM 段内的 note 跟着平移同样的时间差。
+ * 段的范围是 [当前 BPM 时间, 下一条 BPM 时间)；保持 note 与 BPM 起点的相对位置，
+ * 也就保持了它们原本在量化线上的位置。slide 路径 / slideTo 一起平移。
+ */
+export function moveBpmWithNotes(
+  notes: MNote[],
+  events: BpmEvent[],
+  index: number,
+  time: number,
+): { bpmEvents: BpmEvent[]; notes: MNote[] } {
+  const bpmEvents = setBpmTimeAt(events, index, time);
+  const old = events[index];
+  const next = bpmEvents[index];
+  if (!old || !next) return { bpmEvents, notes };
+  const delta = next.time - old.time;
+  if (delta === 0) return { bpmEvents, notes };
+  const sorted = events
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => a.e.time - b.e.time);
+  const pos = sorted.findIndex((x) => x.i === index);
+  const nextTime = pos >= 0 && pos + 1 < sorted.length ? sorted[pos + 1].e.time : Number.POSITIVE_INFINITY;
+  const shifted = notes.map((n) => {
+    if (n.time < old.time || n.time >= nextTime) return n;
+    const moved: MNote = { ...n, time: n.time + delta };
+    if (n.slidePath) moved.slidePath = n.slidePath.map((p) => ({ ...p, time: p.time + delta }));
+    if (n.slideTo) moved.slideTo = { ...n.slideTo, time: n.slideTo.time + delta };
+    return moved;
+  });
+  return { bpmEvents, notes: shifted };
 }
 
 /**

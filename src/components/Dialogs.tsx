@@ -315,8 +315,10 @@ export function PreviewRangeEditor({
   const currentRef = useRef(start);
   const startedAtRef = useRef(0);
   const offsetRef = useRef(start);
+  const loopRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(start);
+  const [loopAb, setLoopAb] = useState(true);
 
   const updateCurrent = (value: number) => {
     currentRef.current = value;
@@ -329,6 +331,7 @@ export function PreviewRangeEditor({
     const src = srcRef.current;
     srcRef.current = null;
     playingRef.current = false;
+    loopRef.current = false;
     setPlaying(false);
     if (src) {
       try {
@@ -389,8 +392,11 @@ export function PreviewRangeEditor({
 
   const livePosition = () => {
     const ctx = ctxRef.current;
-    if (!ctx || !playingRef.current || !(end > start)) return currentRef.current;
+    if (!ctx || !playingRef.current) return currentRef.current;
     const elapsed = ctx.currentTime - startedAtRef.current;
+    if (!loopRef.current) {
+      return Math.min(duration, offsetRef.current + elapsed);
+    }
     const length = end - start;
     let relative = (offsetRef.current - start + elapsed) % length;
     if (relative < 0) relative += length;
@@ -402,41 +408,84 @@ export function PreviewRangeEditor({
     stopSource();
   };
 
+  const startNode = (ctx: AudioContext, rawPos: number, wantLoop: boolean) => {
+    stopSource();
+    const pos = Math.max(0, Math.min(duration, rawPos));
+    const canLoop = wantLoop && end > start && pos >= start && pos < end;
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.loop = canLoop;
+    if (canLoop) {
+      node.loopStart = start;
+      node.loopEnd = end;
+    }
+    node.connect(ctx.destination);
+    node.start(0, Math.min(pos, Math.max(0, duration - 0.001)));
+    srcRef.current = node;
+    playingRef.current = true;
+    loopRef.current = canLoop;
+    setPlaying(true);
+    startedAtRef.current = ctx.currentTime;
+    offsetRef.current = pos;
+    const tick = () => {
+      const c = ctxRef.current;
+      if (!c || !playingRef.current) return;
+      const elapsed = c.currentTime - startedAtRef.current;
+      if (loopRef.current) {
+        const length = end - start;
+        let relative = (offsetRef.current - start + elapsed) % length;
+        if (relative < 0) relative += length;
+        const next = start + relative;
+        updateCurrent(next >= end ? start : next);
+      } else {
+        const next = offsetRef.current + elapsed;
+        if (next >= duration) {
+          updateCurrent(duration);
+          stopSource();
+          return;
+        }
+        updateCurrent(next);
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    tick();
+  };
+
   const play = async () => {
-    if (!(end > start)) return;
     let ctx = ctxRef.current;
     if (!ctx) {
       ctx = new AudioContext();
       ctxRef.current = ctx;
     }
     if (ctx.state === "suspended") await ctx.resume();
-    stopSource();
     let pos = currentRef.current;
-    if (!(pos >= start && pos < end)) pos = start;
-    const node = ctx.createBufferSource();
-    node.buffer = buffer;
-    node.loop = true;
-    node.loopStart = start;
-    node.loopEnd = end;
-    node.connect(ctx.destination);
-    node.start(0, Math.min(Math.max(0, pos), Math.max(0, duration - 0.001)));
-    srcRef.current = node;
-    playingRef.current = true;
-    setPlaying(true);
-    startedAtRef.current = ctx.currentTime;
-    offsetRef.current = pos;
-    const tick = () => {
-      const c = ctxRef.current;
-      if (!c || !playingRef.current || !(end > start)) return;
-      const elapsed = c.currentTime - startedAtRef.current;
-      const length = end - start;
-      let relative = (offsetRef.current - start + elapsed) % length;
-      if (relative < 0) relative += length;
-      const next = start + relative;
-      updateCurrent(next >= end ? start : next);
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    tick();
+    if (pos >= duration - 0.001) pos = 0;
+    startNode(ctx, pos, loopAb);
+  };
+
+  const seekPos = (value: number) => {
+    const pos = Math.max(0, Math.min(duration, value));
+    if (playingRef.current) {
+      if (pos >= duration - 0.001) {
+        updateCurrent(duration);
+        stopSource();
+        return;
+      }
+      const ctx = ctxRef.current;
+      if (ctx) {
+        startNode(ctx, pos, loopAb);
+        return;
+      }
+    }
+    updateCurrent(pos);
+  };
+
+  const changeLoop = (checked: boolean) => {
+    setLoopAb(checked);
+    if (playingRef.current) {
+      const ctx = ctxRef.current;
+      if (ctx) startNode(ctx, livePosition(), checked);
+    }
   };
 
   const commit = (next: PreviewSegment) => {
@@ -464,9 +513,24 @@ export function PreviewRangeEditor({
         <span>B {fmt(end * 1000)}</span>
       </div>
       <div className="previewseg__controls">
-        <button className="btn btn--primary" onClick={() => (playing ? pause() : void play())}>
-          {playing ? "暂停" : "播放 AB 段"}
+        <button
+          className="btn btn--primary"
+          title="从当前位置播放；勾选 AB 循环且当前位置在 A-B 内时循环"
+          onClick={() => (playing ? pause() : void play())}
+        >
+          {playing ? "暂停" : "播放"}
         </button>
+        <label
+          className="previewseg__check"
+          title="当前位置在 A-B 内时循环；拖到范围外或取消勾选则普通播放"
+        >
+          <input
+            type="checkbox"
+            checked={loopAb}
+            onChange={(e) => changeLoop(e.target.checked)}
+          />
+          AB 循环
+        </label>
         <button className="btn" onClick={setStartFromCurrent}>
           将当前时间设为开始点
         </button>
@@ -474,6 +538,17 @@ export function PreviewRangeEditor({
           将当前时间设为结束点
         </button>
       </div>
+      <label className="previewseg__slider">
+        <span>进度</span>
+        <input
+          type="range"
+          min={0}
+          max={duration}
+          step={0.01}
+          value={current}
+          onChange={(e) => seekPos(Number(e.target.value))}
+        />
+      </label>
       <label className="previewseg__slider">
         <span>开始点</span>
         <input
@@ -525,7 +600,7 @@ export function PreviewDialog({
   return (
     <Modal
       title={title}
-      sub="试听为 AB 重复；导出时会按这个范围生成 pre"
+      sub="AB 循环可在试听时开关；导出时会按这个范围生成 pre"
       onClose={onClose}
       wide
       footer={

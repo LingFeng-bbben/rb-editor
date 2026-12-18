@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 21 文件 / 196 用例）
+pnpm test        # vitest，单元测试（当前 21 文件 / 202 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -71,7 +71,7 @@ PLAN.md                  功能清单与测试覆盖
    非随机音符跨轨不合法（`src/chainPlan.ts`）。
    **歌曲信息的 BpmMin / BpmMax 不可编辑**：统一用 `src/bpmEdit.ts` 的 `bpmRangeFromCharts` 从三难度谱面推导
    （没有音符的难度忽略；全部为空时退回全部 BPM 事件），导出时也强制覆盖 `info` 里的旧值；难度等级不限制范围，读取 `info` 原值，输入框带 1–15 的快捷下拉建议但可输入任意数字。
-   **新建谱面是 4 步向导**：选择音频 → AB 预览 → 封面 → 歌曲信息，可上一步 / 下一步，取消不能破坏当前工程。完成后用 `src/audioEncode.ts` 的 `encodeAudioSet` 重编码 BGM 与 `pre`：优先 WebCodecs `AudioEncoder`（AAC-LC / 44.1kHz / 立体声 / 128kbps / mp42），失败才回退 ffmpeg.wasm（核心从 unpkg CDN 动态加载）；`pre` 的长度就是用户选的 AB 段，不再固定 10 秒。编辑菜单的「导入音乐」「设置预览时段」复用同一套预览/编码逻辑。`.rbproj` v3 保存 `pre.bin` 与 `preview`；有重新编码的 `pre` 时导出覆盖原包，否则沿用原包。
+   **新建谱面是 4 步向导**：选择音频 → AB 预览 → 封面 → 歌曲信息，可上一步 / 下一步，取消不能破坏当前工程。预览窗口有可拖动进度条、普通播放 / AB 循环开关（当前位置在 A-B 内才循环；范围外或取消勾选按普通播放），AB 段范围用两个滑块或「将当前时间设为开始 / 结束点」按钮设置。完成后用 `src/audioEncode.ts` 的 `encodeAudioSet` 重编码 BGM 与 `pre`：优先 WebCodecs `AudioEncoder`（AAC-LC / 44.1kHz / 立体声 / 128kbps / mp42），失败才回退 ffmpeg.wasm（核心从 unpkg CDN 动态加载）；`pre` 的长度就是用户选的 AB 段，不再固定 10 秒。编辑菜单的「导入音乐」「设置预览时段」复用同一套预览/编码逻辑。`.rbproj` v3 保存 `pre.bin` 与 `preview`；有重新编码的 `pre` 时导出覆盖原包，否则沿用原包。
 5. **客户端是判据**：编辑器渲染/导出的正确性以 REFLEX BEAT plus 客户端实机表现为准，
    不以格式文档的字面描述为准（格式文档在 voFlag 的「VO」描述上就是错的）。
 6. **一次性补丁脚本不要入库**：`scripts/` 里那 150 个改源码的 `patch_*.py` 已经删掉，
@@ -117,6 +117,7 @@ PLAN.md                  功能清单与测试覆盖
   `TOP 0123 TOP 456 TOP` 打开后每侧都是 TOP 0、主轨 0–3、TOP 1、主轨 4–6、TOP 2（`rb-editor.splitTop` 持久化，默认关）。
   `geometry.ts` 的 `laneCells(side, layout)` 是唯一顺序来源；表头、命中、音符坐标、框选/chain 必须传同一个 `laneLayout`，
   不要把 lane 坐标只算一次或用固定 TOP 区偏移。
+- **BPM / 网格**：拖动 BPM 线时，`moveBpmWithNotes` 会把当前 BPM 段 `[当前 BPM, 下一条 BPM)` 内的 note 以及 slide 路径 / `slideTo` 一起平移相同毫秒差，保持相对量化位置；BPM 拖动不越过相邻 BPM 事件。`buildGrid` 每个 BPM 段从 0 拍重新划线，BPM 线一定是小节线；小节号连续编号。`snapTime` 的格点原点也要跟着当前 BPM 段的起点重置（`segmentOrigin`）。
 
 ## 提交与发布
 

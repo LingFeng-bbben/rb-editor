@@ -56,4 +56,14 @@ describe("snapStepMs / snapTime", () => {
     expect(snapTime(shifted, 620, 16)).toBeCloseTo(625, 6);
     expect(snapTime(shifted, 1180, 16)).toBeCloseTo(1125, 6);
   });
+
+  it("变速后格点原点重置到新的 BPM 线", () => {
+    const events2 = [
+      { time: 0, bpm: 120 },
+      { time: 3600, bpm: 180 },
+    ];
+    // 180 BPM 的一拍 = 333.333ms；3700ms 离新的 3600 起点更近，而不是旧的全局格点。
+    expect(snapTime(events2, 3700, 4)).toBeCloseTo(3600, 6);
+    expect(snapTime(events2, 4000, 4)).toBeCloseTo(3600 + 333.333333, 5);
+  });
 });

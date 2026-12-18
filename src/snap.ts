@@ -23,15 +23,21 @@ export function snapStepMs(events: BpmPoint[], time: number, quant: number): num
   return (60000 / bpm) * (4 / q);
 }
 
-/** 格点原点：第一段 BPM 的起点（和网格生成保持一致） */
-export function gridOrigin(events: BpmPoint[]): number {
+/** 当前时间所属 BPM 段的起点（第二段起从该 BPM 变化点重新起算量化） */
+export function segmentOrigin(events: BpmPoint[], time: number): number {
   if (!events.length) return 0;
-  return Math.min(...events.map((e) => e.time));
+  const sorted = [...events].sort((a, b) => a.time - b.time);
+  let origin = sorted[0].time;
+  for (const ev of sorted) {
+    if (ev.time <= time + 1e-6) origin = ev.time;
+    else break;
+  }
+  return origin;
 }
 
-/** 把时间吸附到最近的格点（以第一段 BPM 的起点为原点，和网格对齐） */
+/** 把时间吸附到最近的格点（以当前 BPM 段的起点为原点，和网格对齐） */
 export function snapTime(events: BpmPoint[], time: number, quant: number): number {
   const step = snapStepMs(events, time, quant);
-  const origin = gridOrigin(events);
+  const origin = segmentOrigin(events, time);
   return origin + Math.round((time - origin) / step) * step;
 }

@@ -49,6 +49,26 @@ describe("buildGrid", () => {
     for (let i = 1; i < nums.length; i++) expect(nums[i]).toBe(nums[i - 1] + 1);
   });
 
+  it("BPM 变化点重置量化线，并成为新的小节线", () => {
+    const events = [
+      { time: 0, bpm: 120 },
+      { time: 3500, bpm: 180 },
+    ];
+    const { lines, bars } = buildGrid({ ...base, events, from: 0, to: 6000 });
+    const times = (xs: { y: number }[]) =>
+      xs.map((x) => -x.y / (76 / 500)).sort((a, b) => a - b);
+    const bpmLine = lines.find((l) => Math.abs(-l.y / (76 / 500) - 3500) < 1e-3);
+    expect(bpmLine?.kind).toBe("bar");
+    const after = times(lines).filter((t) => t >= 3500 - 1e-3);
+    expect(after[0]).toBeCloseTo(3500, 6);
+    expect(after[1] - after[0]).toBeCloseTo((60000 / 180) * (4 / 16), 6);
+    const barTimes = times(bars);
+    const atBpm = bars[barTimes.findIndex((t) => Math.abs(t - 3500) < 1e-3)];
+    expect(atBpm.num).toBe(3);
+    const nextBar = bars[barTimes.findIndex((t) => Math.abs(t - (3500 + (4 * 60000) / 180)) < 1e-3)];
+    expect(nextBar.num).toBe(4);
+  });
+
   it("窗口外不生成线", () => {
     const { lines } = buildGrid({ ...base, from: 10000, to: 12000 });
     for (const l of lines) {
@@ -87,7 +107,7 @@ describe("barAt", () => {
     expect(barAt(ev, 4000)).toBe(3);
   });
 
-  it("变速后拍数继续累加，不重置", () => {
+  it("BPM 变化后按新 BPM 重新起算拍子，小节号连续", () => {
     // 0..2000 是 120BPM（4 拍），之后 240BPM（一拍 250ms）
     const ev = [
       { time: 0, bpm: 120 },
@@ -95,7 +115,18 @@ describe("barAt", () => {
     ];
     expect(barAt(ev, 1999)).toBe(1);
     expect(barAt(ev, 2000)).toBe(2); // 正好 4 拍 → 第 2 小节
-    expect(barAt(ev, 3000)).toBe(3); // 又过 4 拍（1000ms / 250）
+    expect(barAt(ev, 3000)).toBe(3); // 新段再走 4 拍
+  });
+
+  it("BPM 变化点不在小节边界时也作为新的小节起点", () => {
+    const ev = [
+      { time: 0, bpm: 120 },
+      { time: 3500, bpm: 180 },
+    ];
+    expect(barAt(ev, 3499)).toBe(2);
+    expect(barAt(ev, 3500)).toBe(3);
+    expect(barAt(ev, 3500 + (4 * 60000) / 180 - 1)).toBe(3);
+    expect(barAt(ev, 3500 + (4 * 60000) / 180)).toBe(4);
   });
 
   it("第一个 BPM 事件不在 0 时以它为原点", () => {
