@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（新建谱面向导、背景音乐 / 预览 `pre` 重编码；自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 21 个文件 / 203 个用例
+> 测试：`pnpm test` —— 22 个文件 / 206 个用例
 
 ---
 
@@ -55,6 +55,7 @@
 | 倍速 0.5x | ✅ |
 | 音乐 / 打击音音量（左侧工具栏滑块，0–100%，持久化） | ✅ |
 | 暂停 / 停止回到本次起播位置 | ✅ |
+| 滑块 / 选择框 / 下拉框不保留焦点（空格始终播放 / 暂停） | ✅ | `isEditableTarget` 只认文本输入；`isNonTextControl` 控件指针抬起或失焦事件后 blur，select 在选择后 blur |
 | 谱面延迟（编辑器设置，不写进谱面） | ✅ |
 | 缩放 25%–400% + 持久化 | ✅ |
 | 滚轮每次移动当前量化的一格（Ctrl+滚轮缩放，同步起播点）与方向键微调（±200ms / Shift ±1000ms） | ✅ |
@@ -94,6 +95,7 @@
 | `src/chainPlan.test.ts` | chain 同轨规则：随机收拢、非随机跨轨不合法、排序 |
 | `src/boxSelect.test.ts` | 选择工具框选：跨轨道/跨侧、时间范围、上排、排序、TOP 0123 TOP 456 TOP 排列 |
 | `src/audioEncode.test.ts` | 默认 AB 预览范围、M4A ftyp 品牌归一化 |
+| `src/util.test.ts` | 文本输入 / 非文本控件的快捷键判断与失焦分类 |
 | `src/rb/toEditor.test.ts` | 导入映射、反射目标、chain 分组、随机轨、v11 规则、slide 路径时间、往返（固定轨 / fly / 原始字段） |
 | `src/rb/random.test.ts` | 1P/2P 同时间同轨、按时间配对、链跟随/整段占轨、同种子稳定 |
 | `src/rb/rbffEncode.test.ts` | 编码 → 解析往返、chain seg/time、fromNote、sameTimeReflects、额外 flags |

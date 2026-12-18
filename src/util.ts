@@ -26,10 +26,39 @@ export function downloadBytes(bytes: Uint8Array, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+function isNonTextInputType(type: string | undefined): boolean {
+  return NON_TEXT_INPUT_TYPES.has((type || "text").toLowerCase());
+}
+
+/** 滑块 / 选择框 / 下拉框 / 文件选择等不接收文本输入的表单控件 */
+export function isNonTextControl(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.tagName !== "string") return false;
+  const tag = el.tagName.toLowerCase();
+  if (tag === "select") return true;
+  if (tag !== "input") return false;
+  return isNonTextInputType((el as HTMLInputElement).type);
+}
+
 /** 焦点在输入控件里时，全局快捷键要让路 */
 export function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el || typeof el.tagName !== "string") return false;
   const tag = el.tagName.toLowerCase();
-  return tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable;
+  if (tag === "textarea" || el.isContentEditable) return true;
+  if (tag !== "input") return false;
+  return !isNonTextInputType((el as HTMLInputElement).type);
 }

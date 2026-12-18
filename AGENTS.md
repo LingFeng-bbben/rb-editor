@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 21 文件 / 203 用例）
+pnpm test        # vitest，单元测试（当前 22 文件 / 206 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -102,6 +102,7 @@ PLAN.md                  功能清单与测试覆盖
 - 可视区池化：`noteVisible()` 判断音符是否落在窗口内（长按看 `longTime`，slide 看路径末端）；
   放大缩小时必须重算窗口并重新应用位移。
 - 滚轮每次固定移动当前量化的一格：`Playfield` 调 `wheelScrollMs(bpmEvents, now, quant, deltaY)`，`App.scrollBy` 接收的是毫秒差（向下为更早）；Ctrl+滚轮只用于缩放。不要恢复成按像素 deltaY 滚动。
+- 非文本控件不保留焦点：`isEditableTarget` 只把真正能输入文本的控件当可编辑，`input[type=range|checkbox|radio]`、`select`、按钮不会拦截空格；App 在指针抬起 / 键盘 focusin 后 blur 这些控件（select 延迟到 change 后再 blur，否则原生下拉会被立即关闭）；按钮不主动 blur，但空格同样优先走 App 的播放 / 暂停。
 - 谱面延迟（`rb-editor.delay`）只是编辑器设置：移动音频与波形，不改谱面数据，也不写进导出。
 - 暂停/停止会回到本次播放开始的位置（`playStartRef`），不要改成“停在当前位置”。
 - 下落时间：分母是当前分音（下拉 3/4/6/8/16），分子 = 当前分母下的个数（`5/4` = 5 拍）；音符里只存 `fly`（ms）；

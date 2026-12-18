@@ -48,7 +48,7 @@ import { bpmEventsFromChart, bpmRangeFromCharts, moveBpmWithNotes, nearestBpm, r
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { addChain, toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
 import { copyNotes, pasteNotes, type Clip } from "./clipboard";
-import { bytesToBlob, downloadBytes, isEditableTarget } from "./util";
+import { bytesToBlob, downloadBytes, isEditableTarget, isNonTextControl } from "./util";
 import {
   DIFFS,
   emptyChart,
@@ -671,6 +671,46 @@ export default function App() {
     },
     [pushNow, resync],
   );
+
+  // 长条 / 选择框 / 下拉框等不保留焦点：鼠标抬起后主动 blur，避免空格触发这些控件。
+  useEffect(() => {
+    let pointerDown = false;
+    const blurNonText = (target: EventTarget | null) => {
+      // select 的弹出列表需要焦点；选完触发 change 后再 blur，否则下拉会被立即关掉。
+      if (target instanceof HTMLSelectElement) return;
+      if (isNonTextControl(target) && target instanceof HTMLElement) target.blur();
+    };
+    const onPointerDown = () => {
+      pointerDown = true;
+    };
+    const onPointerUp = () => {
+      pointerDown = false;
+      blurNonText(document.activeElement);
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (!pointerDown) blurNonText(e.target);
+    };
+    const onChange = (e: Event) => {
+      if (e.target instanceof HTMLSelectElement) e.target.blur();
+    };
+    const onWindowBlur = () => {
+      pointerDown = false;
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerUp, true);
+    window.addEventListener("pointercancel", onPointerUp, true);
+    window.addEventListener("blur", onWindowBlur);
+    document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("change", onChange, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
+      window.removeEventListener("pointercancel", onPointerUp, true);
+      window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("change", onChange, true);
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

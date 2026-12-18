@@ -9,7 +9,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（21 文件 / 203 用例）
+pnpm test       # vitest（22 文件 / 206 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
@@ -31,6 +31,7 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
   同一时间下的随机结果保持一致。
   BPM 工具：上下拖动 BPM 线改变起点时，该 BPM 段（到下一条 BPM 之前）的 note 与 slide 节点一起平移，保持相对量化位置；每个 BPM 变化点重置量化线并成为新的小节线（小节号连续）。
   滚轮每次滚动固定移动当前量化的一格；Ctrl+滚轮缩放。
+  点击滑块、选择框、下拉框等控件后会立即失焦；全局快捷键只让文本输入框拦截，空格始终用于播放 / 暂停。
 - **新建谱面向导**：选择任意音频文件 → 设置 AB 预览段（可拖动进度、普通播放 / AB 循环开关、拖动开始 / 结束滑块、将当前播放时间设为开始点 / 结束点）→ 选择封面 → 填写歌曲信息（可上一步 / 下一步）；完成后用 WebCodecs 将 BGM 与 `pre` 重编码为 AAC-LC / 44.1kHz / 立体声 / 128kbps，浏览器不支持时自动回退到 ffmpeg.wasm。
 - **编辑菜单**：歌曲信息、设置封面、导入音乐、设置预览时段；向导结束后仍可单独重新导入音乐或重设 AB 预览段。
 - **播放**：客户端固定 +1500ms 起播、判定线打击音（1P / 2P 只能开启一侧或全关；播放开启侧的音 + 另一侧空位的补音，同时间双押 / 多押合并成一次）、倍速、谱面延迟、音乐 / 打击音音量、波形与频谱着色；暂停会回到本次起播位置。
