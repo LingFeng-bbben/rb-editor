@@ -1,7 +1,7 @@
 # RB Editor 功能与测试总览
 
 > 状态：✅ 已完成（新建谱面向导、背景音乐 / 预览 `pre` 重编码；自定义加密 key 按约定不做）
-> 测试：`pnpm test` —— 22 个文件 / 206 个用例
+> 测试：`pnpm test` —— 23 个文件 / 214 个用例
 
 ---
 
@@ -32,6 +32,7 @@
 | 放置/拖动成 hold/右键删除 | ✅ | Playfield 鼠标工具 |
 | 放置参数（下落时间分子 + 分音 / 入场 / 随机轨道） | ✅ | 下落时间 = 分子 + 分母下拉（3/4/6/8/16），默认 5/4 = 5 拍；换分母只按比例换算分子、不改变音符时长；选中音符时显示当前分音下的分子，多个值显示「多值」；改分子按各音符所在 BPM 重写 `fly`（ms）；勾选「直着下落（VO）」= `voFlag=0`（心形，固定轨）、不勾选 = `voFlag=2`（圆，可随机），互斥；**默认不勾选（普通入场，`voFlag=2`）**；**随机音符先落在鼠标点击的轨道**，点「重新随机」才按空闲轨道重排；**上排（TOP）固定轨**：随机开启时点到 TOP 也按定轨创建且 `voFlag=0`（`src/placement.ts`） |
 | 已选音符批量改 VO / 随机 | ✅ | 工具栏开关同时作用到选中音符；上排音符不会被改成随机 |
+| 同时放置 1P / 2P | ✅ | 工具栏「同时放置 1P / 2P」；音符 / 长按工具生成时复制到另一侧同轨同时间，长按拖动两侧同步更新；Slide 不适用（`mirrorNote`） |
 | 下落速度工具（拖动改速度） | ✅ | 按住音符拖动，每 40px 改 0.5 个当前分音下的分子；向右 / 上拖增加，向左 / 下拖减小；下限 0.5；绿字标签仅在该工具激活时显示（`src/placement.ts` 的 `speedDragSteps` / `speedNumAfterDrag`） |
 | 重新随机（1P/2P 共用 seed） | ✅ | 按时间分组、同序号配对；同一时间的随机单音符 / 随机链头会落在同一轨道（`src/rb/random.ts` 的 `timeRng` / `pickLaneAcross`）；链、长按、slide 整段占轨规则保留 |
 | 随机音符显示 | ✅ | 细、半透明的绿色虚线圆环（常亮），可在「显示」里用「用绿色虚线表示随机音符」开关；长按头 / slide 头同样显示；slide 头现在也带双压/随机/选中样式 |
@@ -41,6 +42,7 @@
 | slide 多段编辑（点击生成头 / 追加拐点 / 右键确认 / 右键删节点或头 / 固定轨道） | ✅ | `src/slideEdit.ts`；创建时黄色光带跟随鼠标；删头后下一个节点成为新头；非创建状态右键 slide 节点删节点/头，右键普通音符照常删除 |
 | chain 框选成链（必须同轨）、右键拆链、重框时从旧链摘除 | ✅ | `src/chainPlan.ts`、`src/chainSelect.ts`；随机音符会立即收拢到同一轨且保持随机，非随机跨轨判不合法；重框时从旧链摘除 |
 | 反射连线（跨侧、按时间定父级、预览跟手、右键删、悬停实线） | ✅ | — |
+| 自动配对反射目标 | ✅ | 工具栏「自动配对反射」；移植 Converter `DetectSource`：以目标当前 `fly` 搜索另一侧非 top / 长按 / slide 的普通音符，匹配后目标 `fly = 目标命中时间 - 源命中时间`；只重算非 Slide 目标，Slide 原有连线保留；VO 目标也参与；可撤销（`src/reflectAuto.ts`） |
 | 选择工具：框选（跨轨道/跨侧、Shift 追加）、Ctrl+A 全选、单击选择/清空 | ✅ | `src/components/Playfield.tsx`、`src/boxSelect.ts` |
 | 选中 / Shift 多选 / Delete 批量删除 | ✅ | `src/selection.ts` |
 | 撤销 / 重做（按难度独立、拖动合并） | ✅ | `historyRef` |
@@ -90,7 +92,8 @@
 | `src/notes.test.ts` | 池化可见性（超长 hold、多段 slide）、打击音原始事件（含 slide 节点与所属侧） |
 | `src/hitSound.test.ts` | 打击音合并 / 补音 / 1P-2P 互斥开关 |
 | `src/clipboard.test.ts` | 复制/粘贴：基准时间、轨道平移与夹紧（含 slide 尾部、上排） |
-| `src/placement.test.ts` | 入场/随机互斥：随机 ⇒ voFlag 2，直着下落 ⇒ 固定轨；上排不能随机 |
+| `src/placement.test.ts` | 入场/随机互斥：随机 ⇒ voFlag 2，直着下落 ⇒ 固定轨；上排不能随机；双边镜像 |
+| `src/reflectAuto.test.ts` | 自动配对反射源：最晚源、窗口边界、过滤 top / 长按 / slide / 同侧、chain 继承、Slide 连线保留 |
 | `src/chainSelect.test.ts` | chain 框选：跨轨道、零宽拖拽、时间范围、同侧/同排过滤、TOP 0123 TOP 456 TOP 排列 |
 | `src/chainPlan.test.ts` | chain 同轨规则：随机收拢、非随机跨轨不合法、排序 |
 | `src/boxSelect.test.ts` | 选择工具框选：跨轨道/跨侧、时间范围、上排、排序、TOP 0123 TOP 456 TOP 排列 |

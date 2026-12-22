@@ -9,7 +9,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，纯
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5199
-pnpm test       # vitest（22 文件 / 206 用例）
+pnpm test       # vitest（23 文件 / 214 用例）
 pnpm typecheck  # tsc --noEmit
 pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
 ```
@@ -29,6 +29,8 @@ pnpm build      # tsc -b && vite build（产物 dist/ 不入库）
   「显示」里的 **TOP 0123 TOP 456 TOP** 选项可把每侧轨道排列切换成 `TOP 0 1 2 3 TOP 4 5 6 TOP`（默认关闭，刷新后保持）。
   随机音符放置时先落在鼠标点击的轨道上，点「重新随机」后才重新分配；1P / 2P 共用同一个随机种子，
   同一时间下的随机结果保持一致。
+  工具栏「同时放置 1P / 2P」打开后，音符 / 长按工具会在两侧同一轨道、同一时间各放一颗（长按拖动两侧同步）。
+  「自动配对反射」按 Converter 的 `DetectSource` 逻辑重算当前难度的反射源：以目标当前下落时间搜索另一侧普通音符，匹配后目标下落时间改为与源的命中时间差；只重算非 Slide 目标，Slide 原有连线保留，VO 目标也参与，可撤销。
   BPM 工具：上下拖动 BPM 线改变起点时，该 BPM 段（到下一条 BPM 之前）的 note 与 slide 节点一起平移，保持相对量化位置；每个 BPM 变化点重置量化线并成为新的小节线（小节号连续）。
   滚轮每次滚动固定移动当前量化的一格；Ctrl+滚轮缩放。
   点击滑块、选择框、下拉框等控件后会立即失焦；全局快捷键只让文本输入框拦截，空格始终用于播放 / 暂停。

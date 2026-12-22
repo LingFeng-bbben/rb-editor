@@ -14,7 +14,7 @@ REFLEX BEAT plus（rbplus）谱面编辑器。React 19 + TypeScript + Vite，Web
 
 ```powershell
 pnpm dev         # 开发服务器，固定端口 5199
-pnpm test        # vitest，单元测试（当前 22 文件 / 206 用例）
+pnpm test        # vitest，单元测试（当前 23 文件 / 214 用例）
 pnpm typecheck   # tsc --noEmit（tsconfig 已开 noUnusedLocals/noUnusedParameters）
 pnpm build       # tsc -b && vite build
 ```
@@ -40,6 +40,7 @@ src/slideEdit.ts         slide 节点追加/删除
 src/selection.ts         选中态、chain 增删与重复检测
 src/clipboard.ts         复制粘贴
 src/placement.ts         放置参数与入场/随机互斥规则
+src/reflectAuto.ts       Converter DetectSource 移植：自动匹配反射源并同步目标 fly
 src/chainSelect.ts       chain 框选候选（矩形可以跨轨选，之后按同轨规则收拢）
 src/chainPlan.ts         chain 同轨规则（随机收拢 / 非随机跨轨不合法）
 src/boxSelect.ts         选择工具框选
@@ -72,6 +73,7 @@ PLAN.md                  功能清单与测试覆盖
    **歌曲信息的 BpmMin / BpmMax 不可编辑**：统一用 `src/bpmEdit.ts` 的 `bpmRangeFromCharts` 从三难度谱面推导
    （没有音符的难度忽略；全部为空时退回全部 BPM 事件），导出时也强制覆盖 `info` 里的旧值；难度等级不限制范围，读取 `info` 原值，输入框带 1–15 的快捷下拉建议但可输入任意数字。
    **新建谱面是 4 步向导**：选择音频 → AB 预览 → 封面 → 歌曲信息，可上一步 / 下一步，取消不能破坏当前工程。预览窗口有可拖动进度条、普通播放 / AB 循环开关（当前位置在 A-B 内才循环；范围外或取消勾选按普通播放），AB 段范围用两个滑块或「将当前时间设为开始 / 结束点」按钮设置。完成后用 `src/audioEncode.ts` 的 `encodeAudioSet` 重编码 BGM 与 `pre`：优先 WebCodecs `AudioEncoder`（AAC-LC / 44.1kHz / 立体声 / 128kbps / mp42），失败才回退 ffmpeg.wasm（核心从 unpkg CDN 动态加载）；`pre` 的长度就是用户选的 AB 段，不再固定 10 秒。编辑菜单的「导入音乐」「设置预览时段」复用同一套预览/编码逻辑。`.rbproj` v3 保存 `pre.bin` 与 `preview`；有重新编码的 `pre` 时导出覆盖原包，否则沿用原包。
+   **反射自动配对与双边放置**：`src/reflectAuto.ts` 的 `autoReflect` 移植 Converter 的 `DetectSource`：以目标当前 `fly` 为基准，按目标命中时刻的 BPM 搜索另一侧非上排 / 非长按 / 非 slide 的普通音符（窗口同 Converter 的 0.5 拍），取命中最晚的源；匹配后 `fly = 目标命中时间 - 源命中时间`。只重算非 Slide 目标，Slide 原有连线保留；VO 目标也参与（本仓库导入的谱面 VO 反射目标很多）。`placement.ts` 的 `mirrorNote` 把音符复制到另一侧；工具栏「同时放置 1P / 2P」只作用于音符 / 长按工具，长按拖动时两侧一起更新，Slide 不适用的规则不要改。
 5. **客户端是判据**：编辑器渲染/导出的正确性以 REFLEX BEAT plus 客户端实机表现为准，
    不以格式文档的字面描述为准（格式文档在 voFlag 的「VO」描述上就是错的）。
 6. **一次性补丁脚本不要入库**：`scripts/` 里那 150 个改源码的 `patch_*.py` 已经删掉，

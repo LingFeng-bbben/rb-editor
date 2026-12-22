@@ -44,6 +44,7 @@ import { saveProjectFile, loadProjectFile } from "./rb/projFile";
 import { K1, K2 } from "./rb/keys";
 import { chartToNotes, chartLinks, chartChains, markSim } from "./rb/toEditor";
 import { assignRandomLanes } from "./rb/random";
+import { autoReflect } from "./reflectAuto";
 import { bpmEventsFromChart, bpmRangeFromCharts, moveBpmWithNotes, nearestBpm, removeBpmAt, upsertBpm } from "./bpmEdit";
 import { appendSlideNode, removeSlideNode } from "./slideEdit";
 import { addChain, toggleSelection, withoutIds, withoutIdsInGroups } from "./selection";
@@ -118,6 +119,8 @@ export default function App() {
     vo: true,
     random: false,
   });
+  // 音符工具放置时同时在 1P / 2P 的同一位置各放一颗
+  const [bothSides, setBothSides] = useState(false);
   // 用绿色虚线圆环表示随机音符
   const [showRandom, setShowRandom] = useState(
     () => localStorage.getItem("rb-editor.showRandom") !== "0",
@@ -1246,16 +1249,18 @@ export default function App() {
 
   // ── 编辑操作 ──────────────────────────────────────
   const addNote = useCallback(
-    (n: MNote) => {
+    (n: MNote, mirror?: MNote) => {
       touch(`add:${n.id}`);
-      setNotes((prev) => [...prev, n]);
+      setNotes((prev) => (mirror ? [...prev, n, mirror] : [...prev, n]));
     },
     [touch],
   );
   const updateNote = useCallback(
-    (id: string, patch: Partial<MNote>) => {
+    (id: string, patch: Partial<MNote>, mirrorId?: string) => {
       touch(`upd:${id}`, false); // 拖动时合并成一步
-      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+      setNotes((prev) =>
+        prev.map((n) => (n.id === id || (!!mirrorId && n.id === mirrorId) ? { ...n, ...patch } : n)),
+      );
     },
     [touch],
   );
@@ -1319,6 +1324,22 @@ export default function App() {
     },
     [touch],
   );
+  /** 按 Converter 的 DetectSource 逻辑自动重配当前难度反射目标 */
+  const autoPairReflections = useCallback(() => {
+    const cur = chartRef.current;
+    if (!cur.notes.length) return;
+    const res = autoReflect({
+      notes: cur.notes,
+      links: cur.links,
+      chains: cur.chains,
+      bpmEvents: cur.bpmEvents,
+      fallbackFly: cur.flyTime,
+    });
+    if (!res.changed) return;
+    touch("reflect:auto");
+    setNotes(res.notes);
+    setLinks(res.links);
+  }, [touch]);
   /** 删除指定连线（键为 "from-to"） */
   const removeLinks = useCallback(
     (keys: string[]) => {
@@ -1524,6 +1545,9 @@ export default function App() {
           onReshuffle={reshuffle}
           place={placeView}
           onPlace={patchPlace}
+          bothSides={bothSides}
+          onBothSides={setBothSides}
+          onAutoReflect={autoPairReflections}
           bpm={placeBpm}
           selectedSpeed={selectedSpeed}
           showRandom={showRandom}
@@ -1583,6 +1607,7 @@ export default function App() {
           onRemoveSlideNode={dropSlideNode}
           nearestBpm={nearestBpm}
           place={placeView}
+          bothSides={bothSides}
           speedLabels={speedLabels}
           hitSound={hitSound}
           onToggleHitSound={toggleHitSound}

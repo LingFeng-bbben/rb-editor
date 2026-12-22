@@ -114,6 +114,15 @@ export function speedNumAfterDrag(baseNum: number, dx: number, dy: number): numb
   return Math.max(min, round3(baseNum + steps * SPEED_DRAG_STEP));
 }
 
+/** 生成另一侧的同位置音符（同时放置 1P / 2P）；id 由调用方提供 */
+export function mirrorNote(note: MNote, id: string): MNote {
+  return {
+    ...note,
+    id,
+    side: note.side === "red" ? "blue" : "red",
+  };
+}
+
 /**
  * 直着下落（voFlag = 0）的音符必须是固定轨道：客户端只在普通入场（voFlag = 2）上做随机。
  * 因此 random 为真时强制 voFlag = 2。

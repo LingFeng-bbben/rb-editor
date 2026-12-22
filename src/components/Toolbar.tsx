@@ -136,6 +136,9 @@ function Toolbar({
   onReshuffle,
   place,
   onPlace,
+  bothSides,
+  onBothSides,
+  onAutoReflect,
   bpm,
   selectedSpeed,
   showRandom,
@@ -158,6 +161,11 @@ function Toolbar({
   onReshuffle: () => void;
   place: Placement;
   onPlace: (patch: Partial<Placement>) => void;
+  /** 音符工具放置时同时在 1P / 2P 各放一颗 */
+  bothSides: boolean;
+  onBothSides: (v: boolean) => void;
+  /** 自动配对当前难度的反射目标 */
+  onAutoReflect: () => void;
   /** 当前播放头位置的 BPM（用来显示拍数对应的毫秒） */
   bpm: number;
   /** 选中音符的下落时间汇总；null = 没选中 */
@@ -231,6 +239,21 @@ function Toolbar({
             </button>
           ))}
         </div>
+        <div className="tb__divider" />
+        <div
+          className="chk-row"
+          onClick={() => onBothSides(!bothSides)}
+          title="音符 / 长按工具：在 1P 与 2P 的同一轨道、同一时间各放一颗（Slide 不适用）"
+        >
+          <Check on={bothSides} label="同时放置 1P / 2P" />
+        </div>
+        <button
+          className="mini-btn"
+          onClick={onAutoReflect}
+          title="自动配对当前难度的反射目标：在另一侧按目标当前下落时间查找普通音符作为源；匹配后把目标下落时间改为与源的命中时间差。只重算非 Slide 目标，可撤销。"
+        >
+          自动配对反射
+        </button>
       </section>
 
       <section className="tb__section">

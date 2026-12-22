@@ -7,6 +7,7 @@ import {
   fractionToMs,
   msPerBeat,
   msToBeats,
+  mirrorNote,
   normalizePlacement,
   patchPlacement,
   randomEnabled,
@@ -93,6 +94,26 @@ describe("randomEnabled（放置时判断新音符是否随机）", () => {
     expect(randomEnabled({ random: true, vo: false }, false)).toBe(false);
     expect(randomEnabled({ random: true, vo: true }, true)).toBe(false);
     expect(randomEnabled({ random: false, vo: true }, false)).toBe(false);
+  });
+});
+
+describe("mirrorNote", () => {
+  it("复制到另一侧，位置 / 时间 / 属性不变，只换 id 和 side", () => {
+    const baseNote = {
+      id: "a",
+      side: "red" as const,
+      lane: 2,
+      top: true,
+      time: 1234,
+      kind: "long" as const,
+      longTime: 300,
+      fly: 2500,
+      random: false,
+      vo: false,
+    };
+    const mirrored = mirrorNote(baseNote, "b");
+    expect(mirrored).toEqual({ ...baseNote, id: "b", side: "blue" });
+    expect(mirrored).not.toBe(baseNote);
   });
 });
 

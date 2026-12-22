@@ -33,6 +33,7 @@ import { planChain } from "../chainPlan";
 import { notesInRect } from "../boxSelect";
 import {
   fractionToMs,
+  mirrorNote,
   randomEnabled,
   speedDragSteps,
   speedNumAfterDrag,
@@ -121,8 +122,8 @@ const Playfield = forwardRef<
     endTime: number;
     onAddChain: (group: string[], relane?: Record<string, number>) => void;
     onRemoveChain: (index: number) => void;
-    onAddNote: (n: MNote) => void;
-    onUpdateNote: (id: string, patch: Partial<MNote>) => void;
+    onAddNote: (n: MNote, mirror?: MNote) => void;
+    onUpdateNote: (id: string, patch: Partial<MNote>, mirrorId?: string) => void;
     onRemoveNote: (id: string) => void;
     onAddBpm: (time: number, bpm: number) => void;
   onMoveBpm: (index: number, time: number) => void;
@@ -134,6 +135,8 @@ const Playfield = forwardRef<
   nearestBpm: (events: { time: number; bpm: number }[], time: number, tol: number) => { time: number; bpm: number } | null;
   /** 新音符的放置参数 */
   place: { num: number; den: number; vo: boolean; random: boolean };
+  /** 音符 / 长按工具同时在 1P / 2P 各放一颗 */
+  bothSides: boolean;
   /** 「显示分音」：id → 球速标签（5/4） */
   speedLabels: Map<string, string> | null;
   /** 各侧判定线打击音开关（标题栏上的静音按钮） */
@@ -187,6 +190,7 @@ const Playfield = forwardRef<
   onRemoveSlideNode,
   nearestBpm,
   place,
+  bothSides,
   speedLabels,
   hitSound,
   onToggleHitSound,
@@ -588,7 +592,7 @@ const Playfield = forwardRef<
   const [slideStart, setSlideStart] = useState<{ id: string; lane: number; created: boolean } | null>(null);
   /** 创建 slide 时的鼠标端点（静态时间坐标，和 scroll-y 层一起滚动） */
   const [slidePos, setSlidePos] = useState<{ x: number; y: number } | null>(null);
-  const holdRef = useRef<{ id: string; startTime: number } | null>(null);
+  const holdRef = useRef<{ id: string; mirrorId?: string; startTime: number } | null>(null);
   /** BPM 工具：正在拖动的 BPM 线（index 是 bpmEvents 里的下标） */
   const bpmDragRef = useRef<{ index: number; startY: number; moved: boolean } | null>(null);
   /** 下落速度工具：当前拖动的音符与拖动起点 */
@@ -673,7 +677,7 @@ const Playfield = forwardRef<
       const isRandom = randomEnabled(place, isTop);
       // 随机音符也先落在鼠标点的轨道上，等「重新随机」才重新分配
       const lane = hit.lane;
-      onAddNote({
+      const primary: MNote = {
         id: newId,
         side: hit.side,
         lane,
@@ -685,8 +689,10 @@ const Playfield = forwardRef<
         vo: isTop ? false : place.vo,
         // 下落时间：n/d 个音符 → 拍数 × 该位置 BPM 的拍长
         fly: fractionToMs(place.num, place.den, bpmAt(bpmEvents, t)),
-      });
-      holdRef.current = { id: newId, startTime: t };
+      };
+      const mirror = bothSides ? mirrorNote(primary, `${newId}m`) : undefined;
+      onAddNote(primary, mirror);
+      holdRef.current = { id: newId, mirrorId: mirror?.id, startTime: t };
     } else if (tool === "bpm") {
       // 8px 内的 BPM 线算命中（比按拍长更符合点击手感）
       const tRaw = yToTime(hit.y);
@@ -803,11 +809,15 @@ const Playfield = forwardRef<
       const t = snap(yToTime(y));
       const len = Math.abs(t - hold.startTime);
       if (len > snapMs * 0.5) {
-        onUpdateNote(hold.id, {
-          kind: "long",
-          time: Math.min(t, hold.startTime),
-          longTime: Math.round(len),
-        });
+        onUpdateNote(
+          hold.id,
+          {
+            kind: "long",
+            time: Math.min(t, hold.startTime),
+            longTime: Math.round(len),
+          },
+          hold.mirrorId,
+        );
       }
     }
   };
